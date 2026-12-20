@@ -13,11 +13,26 @@ from sqlalchemy.orm import Session
 from analytics.detector import compute_telemetry_metrics
 from backend.app.adapters.telemetry_store import SpanRecord, TelemetryStore
 from backend.app.api.deps import get_db, get_default_org, get_telemetry_store
-from backend.app.db.models import Alert, FaultInjection, Incident, Organization, TelemetrySpan
+from backend.app.core.rbac import get_current_user
+from backend.app.db.models import (
+    Alert,
+    FaultInjection,
+    Incident,
+    Organization,
+    TelemetrySpan,
+    User,
+)
 from backend.app.db.session import SessionLocal
 from backend.app.schemas.telemetry import SpanIngestBatch, SpanOut
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
+
+
+def _normalize_status(raw: str) -> str:
+    up = raw.strip().upper()
+    if up in {"ERROR", "STATUS_CODE_ERROR", "2"}:
+        return "ERROR"
+    return "OK"
 
 
 @router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
@@ -26,27 +41,109 @@ def ingest_spans(
     org: Organization = Depends(get_default_org),
     store: TelemetryStore = Depends(get_telemetry_store),
 ) -> dict[str, int]:
-    records = [
-        SpanRecord(
-            trace_id=span.trace_id,
-            span_id=span.span_id,
-            parent_span_id=span.parent_span_id,
-            service_name=span.service_name,
-            operation_name=span.operation_name,
-            status_code=span.status_code,
-            duration_ms=span.duration_ms,
-            attributes=span.attributes,
-            started_at=span.started_at,
+    batch_res = payload.resource_attributes or {}
+    records: list[SpanRecord] = []
+    for span in payload.spans:
+        merged_res = {**batch_res, **(span.resource_attributes or {})}
+        svc_name = (span.service_name or "").strip()
+        if not svc_name or svc_name == "unknown_service":
+            svc_name = str(
+                merged_res.get("service.name")
+                or span.attributes.get("service.name")
+                or "external-service"
+            )
+        merged_attrs = dict(span.attributes or {})
+        for k in (
+            "service.namespace",
+            "service.version",
+            "deployment.environment",
+            "telemetry.sdk.language",
+        ):
+            if k in merged_res and k not in merged_attrs:
+                merged_attrs[k] = merged_res[k]
+        if "service.name" not in merged_attrs:
+            merged_attrs["service.name"] = svc_name
+
+        records.append(
+            SpanRecord(
+                trace_id=span.trace_id,
+                span_id=span.span_id,
+                parent_span_id=span.parent_span_id,
+                service_name=svc_name,
+                operation_name=span.operation_name,
+                status_code=_normalize_status(span.status_code),
+                duration_ms=span.duration_ms,
+                attributes=merged_attrs,
+                started_at=span.started_at,
+            )
         )
-        for span in payload.spans
-    ]
     accepted = store.write_spans(org.id, records)
     return {"accepted": accepted}
+
+
+def _otlp_attrs_to_dict(attrs: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for item in attrs:
+        key = str(item.get("key", ""))
+        val_obj = item.get("value", {})
+        if not key or not isinstance(val_obj, dict):
+            continue
+        for vtype in ("stringValue", "intValue", "doubleValue", "boolValue"):
+            if vtype in val_obj:
+                out[key] = val_obj[vtype]
+                break
+    return out
+
+
+@router.post("/otlp/v1/traces", status_code=status.HTTP_202_ACCEPTED)
+def ingest_otlp_json_traces(
+    payload: dict[str, Any],
+    org: Organization = Depends(get_default_org),
+    store: TelemetryStore = Depends(get_telemetry_store),
+) -> dict[str, Any]:
+    """Standard OTLP/HTTP JSON trace receiver compatible with external OTel SDKs & Collector."""
+    records: list[SpanRecord] = []
+    for res_span in payload.get("resourceSpans", []):
+        res_attrs = _otlp_attrs_to_dict(res_span.get("resource", {}).get("attributes", []))
+        svc_name = str(res_attrs.get("service.name") or "external-otel-service")
+        for scope_span in res_span.get("scopeSpans", []):
+            for sp in scope_span.get("spans", []):
+                start_ns = int(sp.get("startTimeUnixNano", 0))
+                end_ns = int(sp.get("endTimeUnixNano", start_ns))
+                dur_ms = max(0.0, (end_ns - start_ns) / 1_000_000.0)
+                started_dt = (
+                    datetime.fromtimestamp(start_ns / 1_000_000_000.0, tz=UTC)
+                    if start_ns > 0
+                    else datetime.now(UTC)
+                )
+                sp_attrs = _otlp_attrs_to_dict(sp.get("attributes", []))
+                for k, v in res_attrs.items():
+                    if k not in sp_attrs:
+                        sp_attrs[k] = v
+                st_code_raw = str(sp.get("status", {}).get("code", "1"))
+                records.append(
+                    SpanRecord(
+                        trace_id=str(sp.get("traceId", ""))[:64],
+                        span_id=str(sp.get("spanId", ""))[:32],
+                        parent_span_id=str(sp["parentSpanId"])[:32]
+                        if sp.get("parentSpanId")
+                        else None,
+                        service_name=svc_name,
+                        operation_name=str(sp.get("name", "otel.operation"))[:160],
+                        status_code=_normalize_status(st_code_raw),
+                        duration_ms=round(dur_ms, 2),
+                        attributes=sp_attrs,
+                        started_at=started_dt,
+                    )
+                )
+    accepted = store.write_spans(org.id, records) if records else 0
+    return {"accepted": accepted, "format": "otlp_json_v1"}
 
 
 @router.get("/traces/{trace_id}", response_model=list[SpanOut])
 def get_trace(
     trace_id: str,
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     store: TelemetryStore = Depends(get_telemetry_store),
 ) -> list[SpanOut]:
@@ -58,6 +155,7 @@ def get_trace(
 def list_spans(
     service_name: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=100, ge=1, le=500),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     store: TelemetryStore = Depends(get_telemetry_store),
 ) -> list[SpanOut]:
@@ -70,6 +168,7 @@ def get_telemetry_metrics(
     window_minutes: int = Query(default=15, ge=1, le=1440),
     bucket_seconds: int = Query(default=60, ge=10, le=3600),
     service_name: str | None = Query(default=None, max_length=100),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -85,6 +184,7 @@ def get_telemetry_metrics(
 @router.get("/topology-metrics")
 def get_topology_metrics(
     window_minutes: int = Query(default=15, ge=1, le=1440),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -145,6 +245,7 @@ def get_topology_metrics(
 @router.get("/stream")
 async def stream_telemetry(
     window_minutes: int = Query(default=15, ge=1, le=240),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
 ) -> StreamingResponse:
     """Server-Sent Events stream of live telemetry metrics, active faults, and open alerts."""
