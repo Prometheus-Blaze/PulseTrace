@@ -18,13 +18,13 @@ export function CommandCentrePage() {
 
   const kpis = [
     { label: "Control Plane", value: healthQuery.data ? healthQuery.data.status.toUpperCase() : "—" },
-    { label: "Business Units", value: counts.business_units ?? "—" },
     { label: "CMDB Items", value: counts.config_items ?? "—" },
     { label: "CMDB Dependencies", value: counts.relationships ?? "—" },
-    { label: "O2C Completed", value: counts.transactions_completed ?? "—" },
-    { label: "O2C Rejected / Comp.", value: counts.transactions_failed ?? "—" },
-    { label: "Telemetry Spans", value: counts.telemetry_spans ?? "—" },
-    { label: "Audit Events", value: counts.audit_events ?? "—" },
+    { label: "Live Processes", value: counts.business_processes ?? "—" },
+    { label: "Tx Completed", value: counts.transactions_completed ?? "—" },
+    { label: "Tx Failed / Comp.", value: counts.transactions_failed ?? "—" },
+    { label: "Async Messages", value: counts.integration_messages ?? "—" },
+    { label: "Scheduled Jobs", value: counts.scheduled_job_runs ?? "—" },
   ];
 
   return (
@@ -33,7 +33,7 @@ export function CommandCentrePage() {
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Enterprise Command Centre</h1>
           <p className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
-            Live Phase 0 / Phase 1a telemetry backed strictly by PulseTrace API records (no synthetic placeholders).
+            Live Phase 1b telemetry across all 4 Northstar workflows backed strictly by PulseTrace API records.
           </p>
         </div>
         {healthQuery.data ? (

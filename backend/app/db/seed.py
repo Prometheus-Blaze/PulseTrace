@@ -33,6 +33,7 @@ TEAMS = [
     ("finance-sys", "Finance Systems", "FINANCE", "fin-sys-oncall@northstar.example"),
     ("dba-team", "Database Engineering", "CORPORATE", "dba-oncall@northstar.example"),
     ("integration-team", "Integration & Middleware", "CORPORATE", "intg-oncall@northstar.example"),
+    ("manufacturing-eng", "Manufacturing & MES", "MANUFACTURING", "mes-oncall@northstar.example"),
 ]
 
 # All 11 organisational roles (strictly synthetic identities, no passwords in Phase 0/1)
@@ -72,7 +73,29 @@ CONFIG_ITEMS = [
         "warehouse-ops",
         "SUPPLY_CHAIN",
         None,
-        {"template": "P2P", "live": False},
+        {"template": "P2P", "live": True},
+    ),
+    (
+        "proc-record-to-report",
+        "Record-to-Report Process",
+        "business_process",
+        "business",
+        "critical",
+        "finance-sys",
+        "FINANCE",
+        None,
+        {"template": "R2R", "live": True},
+    ),
+    (
+        "proc-plan-to-produce",
+        "Plan-to-Produce Process",
+        "business_process",
+        "business",
+        "high",
+        "manufacturing-eng",
+        "MANUFACTURING",
+        None,
+        {"template": "M2P", "live": True},
     ),
     (
         "svc-digital-commerce",
@@ -87,7 +110,7 @@ CONFIG_ITEMS = [
     ),
     (
         "svc-fulfilment",
-        "Order Fulfilment Service",
+        "Order Fulfilment & Supply Service",
         "business_service",
         "business",
         "high",
@@ -98,7 +121,7 @@ CONFIG_ITEMS = [
     ),
     (
         "svc-financial-billing",
-        "Financial Billing & Reconciliation",
+        "Financial Billing, Ledger & Close",
         "business_service",
         "business",
         "critical",
@@ -106,6 +129,28 @@ CONFIG_ITEMS = [
         "FINANCE",
         None,
         {"slo_availability_pct": 99.9},
+    ),
+    (
+        "svc-production-ops",
+        "Manufacturing & Production Ops",
+        "business_service",
+        "business",
+        "high",
+        "manufacturing-eng",
+        "MANUFACTURING",
+        None,
+        {"slo_availability_pct": 99.5},
+    ),
+    (
+        "customer-portal",
+        "Northstar Customer Portal",
+        "application",
+        "application",
+        "high",
+        "commerce-eng",
+        "COMMERCE",
+        "http://127.0.0.1:8107",
+        {"port": 8107, "slice": "phase-1b"},
     ),
     (
         "api-gateway",
@@ -174,15 +219,84 @@ CONFIG_ITEMS = [
         {"port": 8106, "slice": "phase-1a"},
     ),
     (
+        "procurement-service",
+        "Procurement & Sourcing Service",
+        "microservice",
+        "application",
+        "high",
+        "warehouse-ops",
+        "SUPPLY_CHAIN",
+        "http://127.0.0.1:8108",
+        {"port": 8108, "slice": "phase-1b"},
+    ),
+    (
+        "integration-gateway",
+        "Integration Gateway & Outbox Bus",
+        "queue",
+        "integration",
+        "critical",
+        "integration-team",
+        "CORPORATE",
+        "http://127.0.0.1:8109",
+        {"port": 8109, "slice": "phase-1b"},
+    ),
+    (
+        "notification-service",
+        "Notification Service",
+        "microservice",
+        "application",
+        "medium",
+        "integration-team",
+        "CORPORATE",
+        "http://127.0.0.1:8110",
+        {"port": 8110, "slice": "phase-1b"},
+    ),
+    (
+        "job-scheduler",
+        "Scheduled Job Processor",
+        "microservice",
+        "application",
+        "high",
+        "platform-sre",
+        "CORPORATE",
+        "http://127.0.0.1:8111",
+        {"port": 8111, "slice": "phase-1b"},
+    ),
+    (
+        "analytics-service",
+        "Analytics & Reporting Service",
+        "microservice",
+        "application",
+        "medium",
+        "platform-sre",
+        "CORPORATE",
+        "http://127.0.0.1:8112",
+        {"port": 8112, "slice": "phase-1b"},
+    ),
+    (
+        "manufacturing-service",
+        "Manufacturing & Production Service",
+        "microservice",
+        "application",
+        "high",
+        "manufacturing-eng",
+        "MANUFACTURING",
+        "http://127.0.0.1:8113",
+        {"port": 8113, "slice": "phase-1b"},
+    ),
+    (
         "northstar-erp-db",
-        "Northstar Transactional Database",
+        "Northstar Transactional Database Boundary",
         "database",
         "data",
         "critical",
         "dba-team",
         "CORPORATE",
         None,
-        {"engine_docker": "PostgreSQL 16", "engine_local": "SQLite WAL"},
+        {
+            "engine_docker": "PostgreSQL 16 (per-service schemas)",
+            "engine_local": "Isolated SQLite WAL",
+        },
     ),
     (
         "ext-payment-provider",
@@ -195,6 +309,17 @@ CONFIG_ITEMS = [
         None,
         {"simulated": True},
     ),
+    (
+        "ext-supplier-edi",
+        "Simulated Supplier EDI Endpoint",
+        "external_integration",
+        "integration",
+        "high",
+        "integration-team",
+        "SUPPLY_CHAIN",
+        None,
+        {"simulated": True},
+    ),
 ]
 
 # Directed: (source_ci_key, target_ci_key, relationship_type, criticality)
@@ -202,23 +327,53 @@ RELATIONSHIPS = [
     ("proc-order-to-cash", "svc-digital-commerce", "depends_on", "critical"),
     ("proc-order-to-cash", "svc-fulfilment", "depends_on", "high"),
     ("proc-order-to-cash", "svc-financial-billing", "depends_on", "critical"),
+    ("proc-procure-to-pay", "svc-fulfilment", "depends_on", "high"),
+    ("proc-procure-to-pay", "svc-financial-billing", "depends_on", "high"),
+    ("proc-record-to-report", "svc-financial-billing", "depends_on", "critical"),
+    ("proc-plan-to-produce", "svc-production-ops", "depends_on", "high"),
+    ("proc-plan-to-produce", "svc-fulfilment", "depends_on", "high"),
+    ("proc-plan-to-produce", "svc-financial-billing", "depends_on", "high"),
+    ("svc-digital-commerce", "customer-portal", "served_by", "high"),
     ("svc-digital-commerce", "api-gateway", "served_by", "critical"),
     ("svc-digital-commerce", "order-service", "served_by", "critical"),
     ("svc-digital-commerce", "payment-service", "served_by", "critical"),
     ("svc-fulfilment", "inventory-service", "served_by", "high"),
     ("svc-fulfilment", "warehouse-service", "served_by", "high"),
+    ("svc-fulfilment", "procurement-service", "served_by", "high"),
     ("svc-financial-billing", "finance-service", "served_by", "critical"),
+    ("svc-financial-billing", "job-scheduler", "served_by", "high"),
+    ("svc-financial-billing", "analytics-service", "served_by", "medium"),
+    ("svc-production-ops", "manufacturing-service", "served_by", "high"),
+    ("customer-portal", "api-gateway", "calls_http", "high"),
+    ("customer-portal", "notification-service", "calls_http", "medium"),
     ("api-gateway", "order-service", "calls_http", "critical"),
     ("api-gateway", "inventory-service", "calls_http", "high"),
     ("api-gateway", "payment-service", "calls_http", "critical"),
     ("api-gateway", "warehouse-service", "calls_http", "high"),
     ("api-gateway", "finance-service", "calls_http", "critical"),
+    ("api-gateway", "integration-gateway", "publishes_async", "high"),
+    ("procurement-service", "warehouse-service", "calls_http", "high"),
+    ("procurement-service", "inventory-service", "calls_http", "high"),
+    ("procurement-service", "finance-service", "calls_http", "high"),
+    ("procurement-service", "payment-service", "calls_http", "high"),
+    ("procurement-service", "integration-gateway", "publishes_async", "high"),
+    ("procurement-service", "ext-supplier-edi", "calls_external", "medium"),
+    ("manufacturing-service", "inventory-service", "calls_http", "high"),
+    ("manufacturing-service", "finance-service", "calls_http", "high"),
+    ("manufacturing-service", "integration-gateway", "publishes_async", "high"),
+    ("job-scheduler", "finance-service", "calls_http", "high"),
+    ("job-scheduler", "integration-gateway", "calls_http", "high"),
+    ("analytics-service", "finance-service", "calls_http", "medium"),
+    ("analytics-service", "order-service", "calls_http", "medium"),
+    ("integration-gateway", "notification-service", "delivers_async", "high"),
     ("order-service", "northstar-erp-db", "uses_database", "critical"),
     ("inventory-service", "northstar-erp-db", "uses_database", "high"),
     ("payment-service", "northstar-erp-db", "uses_database", "critical"),
     ("payment-service", "ext-payment-provider", "calls_external", "critical"),
     ("warehouse-service", "northstar-erp-db", "uses_database", "high"),
     ("finance-service", "northstar-erp-db", "uses_database", "critical"),
+    ("procurement-service", "northstar-erp-db", "uses_database", "high"),
+    ("manufacturing-service", "northstar-erp-db", "uses_database", "high"),
 ]
 
 PROCESS_DEFINITIONS = [
@@ -230,7 +385,7 @@ PROCESS_DEFINITIONS = [
         "team_code": "commerce-eng",
         "description": (
             "End-to-end customer order intake, validation, reservation, payment, "
-            "fulfilment, invoicing, and ledger reconciliation."
+            "fulfilment, invoicing, ledger reconciliation, and notification."
         ),
         "is_live": True,
         "sla_target_seconds": 30,
@@ -239,8 +394,8 @@ PROCESS_DEFINITIONS = [
                 1,
                 "CUSTOMER_ORDER",
                 "Customer Order",
-                "api-gateway",
-                "Order accepted at API Gateway.",
+                "customer-portal",
+                "Order submitted via Customer Portal / API Gateway.",
             ),
             (
                 2,
@@ -301,34 +456,74 @@ PROCESS_DEFINITIONS = [
         "bu_code": "SUPPLY_CHAIN",
         "team_code": "warehouse-ops",
         "description": (
-            "Requisition, purchase-order approval, goods receipt, three-way match, "
-            "and supplier payment (planned for Phase 1b)."
+            "Requisition, PO approval, supplier PO issuance, goods receipt, supplier invoice, "
+            "three-way match, AP payable, supplier settlement, and ledger posting."
         ),
-        "is_live": False,
+        "is_live": True,
         "sla_target_seconds": 300,
         "stages": [
-            (1, "REQUISITION", "Requisition", None, "Purchase requisition submitted."),
-            (2, "PO_APPROVAL", "PO Approval", None, "Purchase order approved."),
+            (
+                1,
+                "REQUISITION",
+                "Purchase Requisition",
+                "procurement-service",
+                "Purchase requisition submitted.",
+            ),
+            (
+                2,
+                "PO_APPROVAL",
+                "PO Approval",
+                "procurement-service",
+                "Manager / budget approval verified.",
+            ),
             (
                 3,
-                "GOODS_RECEIPT",
-                "Goods Receipt",
-                "warehouse-service",
-                "Shipment received at dock.",
+                "SUPPLIER_PO",
+                "Supplier Purchase Order",
+                "procurement-service",
+                "Purchase order issued to supplier.",
             ),
             (
                 4,
-                "INVOICE_MATCH",
-                "Three-Way Match",
-                "finance-service",
-                "PO, receipt, and invoice matched.",
+                "GOODS_RECEIPT",
+                "Goods Receipt",
+                "warehouse-service",
+                "Dock receipt recorded and stock replenished.",
             ),
             (
                 5,
+                "SUPPLIER_INVOICE",
+                "Supplier Invoice Receipt",
+                "procurement-service",
+                "Vendor invoice captured.",
+            ),
+            (
+                6,
+                "THREE_WAY_MATCH",
+                "Three-Way Matching",
+                "finance-service",
+                "PO, goods receipt, and invoice matched.",
+            ),
+            (
+                7,
+                "ACCOUNTS_PAYABLE",
+                "Accounts Payable",
+                "finance-service",
+                "Approved payable liability recorded.",
+            ),
+            (
+                8,
                 "SUPPLIER_PAYMENT",
                 "Supplier Payment",
                 "payment-service",
-                "Vendor settlement posted.",
+                "Idempotent AP settlement executed.",
+            ),
+            (
+                9,
+                "LEDGER_POSTING",
+                "Ledger Posting",
+                "finance-service",
+                "Balanced AP settlement journal posted.",
             ),
         ],
     },
@@ -339,10 +534,10 @@ PROCESS_DEFINITIONS = [
         "bu_code": "FINANCE",
         "team_code": "finance-sys",
         "description": (
-            "Journal posting, reconciliation, close checks, and executive financial "
-            "reporting (planned for Phase 1b)."
+            "Transaction journal capture, balanced ledger posting, account reconciliation, "
+            "period-end close validation, and financial reporting."
         ),
-        "is_live": False,
+        "is_live": True,
         "sla_target_seconds": 600,
         "stages": [
             (
@@ -350,17 +545,36 @@ PROCESS_DEFINITIONS = [
                 "JOURNAL_CAPTURE",
                 "Journal Capture",
                 "finance-service",
-                "Sub-ledger entries posted.",
+                "Sub-ledger entries queued for posting.",
             ),
             (
                 2,
-                "RECONCILIATION",
-                "Account Reconciliation",
+                "LEDGER_POSTING",
+                "Ledger Posting",
                 "finance-service",
-                "Control totals checked.",
+                "Balanced double-entry lines posted.",
             ),
-            (3, "PERIOD_CLOSE", "Period Close", "finance-service", "Month-end close validation."),
-            (4, "REPORTING", "Financial Reporting", None, "Management pack published."),
+            (
+                3,
+                "ACCOUNT_RECONCILIATION",
+                "Account Reconciliation",
+                "job-scheduler",
+                "Control balances reconciled.",
+            ),
+            (
+                4,
+                "PERIOD_CLOSE",
+                "Period-End Close",
+                "finance-service",
+                "Period close checks verified (zero unposted entries).",
+            ),
+            (
+                5,
+                "FINANCIAL_REPORTING",
+                "Financial Reporting",
+                "analytics-service",
+                "Trial balance & period summary generated.",
+            ),
         ],
     },
     {
@@ -368,18 +582,77 @@ PROCESS_DEFINITIONS = [
         "name": "Plan-to-Produce",
         "template_type": "M2P",
         "bu_code": "MANUFACTURING",
-        "team_code": "warehouse-ops",
+        "team_code": "manufacturing-eng",
         "description": (
-            "Demand planning, work-order scheduling, manufacturing execution, and "
-            "finished-goods receipt (planned for Phase 1b)."
+            "Demand planning, production scheduling, material availability, BOM validation, "
+            "raw-material reservation, batch execution, finished-goods receipt, and costing."
         ),
-        "is_live": False,
+        "is_live": True,
         "sla_target_seconds": 900,
         "stages": [
-            (1, "DEMAND_PLAN", "Demand Plan", None, "Forecast translated to production plan."),
-            (2, "WORK_ORDER", "Work Order Release", None, "Plant floor schedule issued."),
-            (3, "PRODUCTION", "Production Run", None, "Line execution tracked."),
-            (4, "FINISHED_GOODS", "Finished Goods Receipt", "inventory-service", "Stock updated."),
+            (
+                1,
+                "DEMAND_PLAN",
+                "Demand Planning",
+                "manufacturing-service",
+                "Demand forecast translated to target SKU quantity.",
+            ),
+            (
+                2,
+                "PRODUCTION_PLAN",
+                "Production Planning",
+                "manufacturing-service",
+                "Production order scheduled at plant.",
+            ),
+            (
+                3,
+                "MATERIAL_AVAILABILITY",
+                "Material Availability",
+                "inventory-service",
+                "Component stock verified.",
+            ),
+            (
+                4,
+                "BOM_VALIDATION",
+                "BOM Validation",
+                "manufacturing-service",
+                "Bill of materials validated.",
+            ),
+            (
+                5,
+                "RAW_MATERIAL_RESERVATION",
+                "Raw-Material Reservation",
+                "inventory-service",
+                "Atomic raw-material hold applied.",
+            ),
+            (
+                6,
+                "PRODUCTION_EXECUTION",
+                "Production Execution",
+                "manufacturing-service",
+                "Manufacturing batch executed.",
+            ),
+            (
+                7,
+                "FINISHED_GOODS_RECEIPT",
+                "Finished-Goods Receipt",
+                "manufacturing-service",
+                "Good units recorded and inspected.",
+            ),
+            (
+                8,
+                "INVENTORY_UPDATE",
+                "Inventory Update",
+                "inventory-service",
+                "Finished-goods stock incremented.",
+            ),
+            (
+                9,
+                "PRODUCTION_COSTING",
+                "Production Costing",
+                "finance-service",
+                "WIP-to-Inventory costing journal posted.",
+            ),
         ],
     },
 ]
@@ -527,25 +800,44 @@ def seed_northstar(db: Session) -> Organization:
             )
             db.add(proc)
             db.flush()
+        else:
+            proc.is_live = pdef["is_live"]
+            proc.description = pdef["description"]
+            proc.owner_team_id = team_map[pdef["team_code"]].id
+
+        desired_codes = {s[1] for s in pdef["stages"]}
+        existing_stages = db.scalars(
+            select(ProcessStage).where(ProcessStage.process_id == proc.id)
+        ).all()
+        for stale in existing_stages:
+            if stale.stage_code not in desired_codes:
+                db.delete(stale)
+        db.flush()
 
         for order, stage_code, stage_name, ci_key, desc in pdef["stages"]:
-            exists = db.scalar(
+            stage = db.scalar(
                 select(ProcessStage).where(
                     ProcessStage.process_id == proc.id,
                     ProcessStage.stage_code == stage_code,
                 )
             )
-            if exists is None:
+            ci_id = ci_map[ci_key].id if ci_key else None
+            if stage is None:
                 db.add(
                     ProcessStage(
                         process_id=proc.id,
                         stage_order=order,
                         stage_code=stage_code,
                         name=stage_name,
-                        responsible_ci_id=ci_map[ci_key].id if ci_key else None,
+                        responsible_ci_id=ci_id,
                         description=desc,
                     )
                 )
+            else:
+                stage.stage_order = order
+                stage.name = stage_name
+                stage.responsible_ci_id = ci_id
+                stage.description = desc
 
     if created_org:
         db.add(

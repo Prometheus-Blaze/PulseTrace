@@ -163,6 +163,7 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8104
       WAREHOUSE_SERVICE_URL: http://warehouse-service:8105
       FINANCE_SERVICE_URL: http://finance-service:8106
+      INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     ports:
       - "8101:8101"
@@ -171,6 +172,131 @@ services:
       - payment-service
       - warehouse-service
       - finance-service
+      - integration-gateway
+
+  notification-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.notification_service.main:app", "--host", "0.0.0.0", "--port", "8110"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8110:8110"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  integration-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.integration_gateway.main:app", "--host", "0.0.0.0", "--port", "8109"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8110
+      ANALYTICS_SERVICE_URL: http://analytics-service:8112
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8109:8109"
+    depends_on:
+      - notification-service
+
+  customer-portal:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.customer_portal.main:app", "--host", "0.0.0.0", "--port", "8107"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      API_GATEWAY_URL: http://api-gateway:8101
+      ORDER_SERVICE_URL: http://order-service:8102
+      NOTIFICATION_SERVICE_URL: http://notification-service:8110
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8107:8107"
+    depends_on:
+      - api-gateway
+
+  procurement-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.procurement_service.main:app", "--host", "0.0.0.0", "--port", "8108"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:8105
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      FINANCE_SERVICE_URL: http://finance-service:8106
+      PAYMENT_SERVICE_URL: http://payment-service:8104
+      INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8108:8108"
+    depends_on:
+      - warehouse-service
+      - inventory-service
+      - finance-service
+      - payment-service
+      - integration-gateway
+
+  analytics-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.analytics_service.main:app", "--host", "0.0.0.0", "--port", "8112"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      FINANCE_SERVICE_URL: http://finance-service:8106
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8112:8112"
+    depends_on:
+      - finance-service
+
+  job-scheduler:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.job_scheduler.main:app", "--host", "0.0.0.0", "--port", "8111"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      FINANCE_SERVICE_URL: http://finance-service:8106
+      ANALYTICS_SERVICE_URL: http://analytics-service:8112
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      API_GATEWAY_URL: http://api-gateway:8101
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8111:8111"
+    depends_on:
+      - finance-service
+      - analytics-service
+
+  manufacturing-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.manufacturing_service.main:app", "--host", "0.0.0.0", "--port", "8113"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      FINANCE_SERVICE_URL: http://finance-service:8106
+      INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8113:8113"
+    depends_on:
+      - inventory-service
+      - finance-service
+      - integration-gateway
 
   frontend:
     build:

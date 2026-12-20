@@ -62,7 +62,7 @@ export function ProcessesPage() {
             >
               {proc.name}{" "}
               <span className="ml-1 font-mono text-[10px] opacity-75">
-                {proc.is_live ? "LIVE" : "P1b"}
+                {proc.is_live ? "LIVE" : "Planned"}
               </span>
             </button>
           );
@@ -112,7 +112,7 @@ export function ProcessesPage() {
               <input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="ORD-, INV-, PAY-, trace_id..."
+                placeholder="ORD-, PO-, PRD-, INV-, 2026-..."
                 className="w-60 rounded border py-1 pr-2.5 pl-8 font-mono text-xs outline-none"
                 style={{
                   backgroundColor: "var(--pt-surface-muted)",
@@ -140,40 +140,54 @@ export function ProcessesPage() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                  <th className="py-2 pr-3 font-medium">Order ID</th>
-                  <th className="py-2 pr-3 font-medium">Payment</th>
-                  <th className="py-2 pr-3 font-medium">Invoice</th>
-                  <th className="py-2 pr-3 font-medium">Shipment</th>
+                  <th className="py-2 pr-3 font-medium">Business ID</th>
+                  <th className="py-2 pr-3 font-medium">Linked Refs</th>
                   <th className="py-2 pr-3 font-medium">Amount</th>
                   <th className="py-2 pr-3 font-medium">Status</th>
                   <th className="py-2 font-medium">Trace ID</th>
                 </tr>
               </thead>
               <tbody>
-                {(txQuery.data ?? []).map((tx) => (
-                  <tr
-                    key={tx.transaction_key}
-                    onClick={() => setSelectedTxKey(tx.transaction_key)}
-                    className="cursor-pointer border-b last:border-b-0"
-                    style={{
-                      borderColor: "var(--pt-border)",
-                      backgroundColor:
-                        selectedTxKey === tx.transaction_key ? "var(--pt-accent-soft)" : "transparent",
-                    }}
-                  >
-                    <td className="py-2 pr-3 font-mono font-medium">{tx.order_id ?? tx.transaction_key}</td>
-                    <td className="py-2 pr-3 font-mono">{tx.payment_id ?? "—"}</td>
-                    <td className="py-2 pr-3 font-mono">{tx.invoice_id ?? "—"}</td>
-                    <td className="py-2 pr-3 font-mono">{tx.shipment_id ?? "—"}</td>
-                    <td className="py-2 pr-3 font-mono">{formatMoney(tx.amount_cents, tx.currency)}</td>
-                    <td className="py-2 pr-3">
-                      <StatusBadge status={tx.status} />
-                    </td>
-                    <td className="py-2 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
-                      {tx.trace_id ? `${tx.trace_id.slice(0, 12)}…` : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {(txQuery.data ?? []).map((tx) => {
+                  const primaryId =
+                    tx.order_id ??
+                    tx.purchase_order_id ??
+                    tx.production_order_id ??
+                    tx.period_key ??
+                    tx.transaction_key;
+                  const linkedRefs = [
+                    tx.payment_id,
+                    tx.invoice_id,
+                    tx.shipment_id,
+                    tx.integration_message_id,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <tr
+                      key={tx.transaction_key}
+                      onClick={() => setSelectedTxKey(tx.transaction_key)}
+                      className="cursor-pointer border-b last:border-b-0"
+                      style={{
+                        borderColor: "var(--pt-border)",
+                        backgroundColor:
+                          selectedTxKey === tx.transaction_key ? "var(--pt-accent-soft)" : "transparent",
+                      }}
+                    >
+                      <td className="py-2 pr-3 font-mono font-medium">{primaryId}</td>
+                      <td className="py-2 pr-3 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                        {linkedRefs || "—"}
+                      </td>
+                      <td className="py-2 pr-3 font-mono">{formatMoney(tx.amount_cents, tx.currency)}</td>
+                      <td className="py-2 pr-3">
+                        <StatusBadge status={tx.status} />
+                      </td>
+                      <td className="py-2 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                        {tx.trace_id ? `${tx.trace_id.slice(0, 12)}…` : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

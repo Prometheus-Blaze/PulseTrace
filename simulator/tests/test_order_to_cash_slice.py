@@ -148,18 +148,29 @@ def test_real_multiprocess_order_to_cash_with_otel_trace_continuity(tmp_path: Pa
         assert inv_search[0]["order_id"] == order["order_id"]
 
         # 3. Verify W3C traceparent propagated the SAME trace_id across all 6 microservices
-        spans = httpx.get(
-            f"{pt_url}/api/v1/telemetry/traces/{order['trace_id']}", timeout=5.0
-        ).json()
-        services_seen = {s["service_name"] for s in spans}
-        assert {
+        # BatchSpanProcessor flushes asynchronously (default 150ms), so poll up to 3s.
+        deadline = time.monotonic() + 3.0
+        spans = []
+        services_seen: set[str] = set()
+        expected_services = {
             "api-gateway",
             "order-service",
             "inventory-service",
             "payment-service",
             "warehouse-service",
             "finance-service",
-        }.issubset(services_seen), f"Missing services in trace: {services_seen}"
+        }
+        while time.monotonic() < deadline:
+            spans = httpx.get(
+                f"{pt_url}/api/v1/telemetry/traces/{order['trace_id']}", timeout=5.0
+            ).json()
+            services_seen = {s["service_name"] for s in spans}
+            if expected_services.issubset(services_seen):
+                break
+            time.sleep(0.15)
+        assert expected_services.issubset(services_seen), (
+            f"Missing services in trace: {services_seen}"
+        )
         assert all(s["trace_id"] == order["trace_id"] for s in spans)
         assert len({s["span_id"] for s in spans}) >= 6
 

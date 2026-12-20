@@ -5,20 +5,28 @@ import uuid
 from typing import Any
 
 import httpx
-from fastapi import status
+from fastapi import Depends, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from simulator.common.app_factory import create_simulator_app
 from simulator.common.config import get_sim_settings
+from simulator.common.db import SimGatewayIdempotency, SimGatewayOutboxEvent
 from simulator.common.errors import ServiceError
+from simulator.common.fault_hooks import check_fault_injection_allowed
+from simulator.common.outbox import enqueue_outbox_event, flush_outbox_events
+from simulator.common.service_db import make_service_db_dependency
 from simulator.common.telemetry import current_trace_ids, inject_trace_headers
+
+get_db = make_service_db_dependency("api-gateway")
 
 app, tracer = create_simulator_app(
     service_name="api-gateway",
     title="Northstar API Gateway",
     description=(
         "Coordinates the Order-to-Cash distributed workflow across independent microservices "
-        "with W3C traceparent propagation, compensation on failure, and PulseTrace reporting."
+        "with W3C traceparent propagation, idempotency, saga compensation, "
+        "and PulseTrace reporting."
     ),
 )
 
@@ -32,6 +40,7 @@ class SubmitOrderIn(BaseModel):
     customer_ref: str = Field(min_length=2, max_length=80)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     idempotency_key: str | None = Field(default=None, max_length=120)
+    order_id: str | None = Field(default=None, min_length=4, max_length=80)
     items: list[OrderItemIn] = Field(min_length=1, max_length=50)
 
 
@@ -48,6 +57,16 @@ class SubmitOrderOut(BaseModel):
     currency: str
     status: str
     trace_id: str | None
+    idempotent_replay: bool = False
+
+
+def _downstream_headers(request: Request | None = None) -> dict[str, str]:
+    headers = inject_trace_headers()
+    if request is not None and check_fault_injection_allowed().enabled:
+        fault_hdr = request.headers.get("X-Sim-Fault")
+        if fault_hdr:
+            headers["X-Sim-Fault"] = fault_hdr
+    return headers
 
 
 def _emit_stage(
@@ -95,17 +114,106 @@ def _emit_stage(
         return
 
 
+def _compensate_saga(
+    client: httpx.Client,
+    *,
+    settings: Any,
+    order_id: str,
+    order_created: bool,
+    reservation_id: str | None,
+    payment_id: str | None,
+    reason: str,
+) -> str:
+    """Execute idempotent compensations in reverse order; return final transaction status."""
+    compensated = False
+    if payment_id:
+        try:
+            client.post(
+                f"{settings.payment_service_url.rstrip('/')}/payments/{payment_id}/refund",
+                headers=inject_trace_headers(),
+            )
+            compensated = True
+        except httpx.HTTPError:
+            pass
+    if reservation_id:
+        try:
+            client.post(
+                f"{settings.inventory_service_url.rstrip('/')}/reservations/{reservation_id}/release",
+                headers=inject_trace_headers(),
+            )
+            compensated = True
+        except httpx.HTTPError:
+            pass
+    final_status = "COMPENSATED" if compensated else "FAILED"
+    if order_created:
+        try:
+            client.patch(
+                f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/status",
+                json={"status": final_status, "failure_reason": reason},
+                headers=inject_trace_headers(),
+            )
+        except httpx.HTTPError:
+            pass
+    return final_status
+
+
+def _extract_error_message(resp: httpx.Response, default: str) -> str:
+    try:
+        return str(resp.json().get("error", {}).get("message", default))
+    except Exception:
+        return default
+
+
 @app.post("/orders", response_model=SubmitOrderOut, status_code=status.HTTP_201_CREATED)
-def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
+def submit_order(
+    payload: SubmitOrderIn,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> SubmitOrderOut:
     settings = get_sim_settings()
-    order_id = f"ORD-{uuid.uuid4().hex[:10].upper()}"
+    idempotency_key = payload.idempotency_key or (
+        f"IDEMP-{payload.order_id}"
+        if payload.order_id
+        else f"IDEMP-{uuid.uuid4().hex[:12].upper()}"
+    )
+
+    existing_idem = db.get(SimGatewayIdempotency, idempotency_key)
+    if existing_idem is not None:
+        if existing_idem.status == "COMPLETED" and existing_idem.response_json:
+            return SubmitOrderOut(**{**existing_idem.response_json, "idempotent_replay": True})
+        if existing_idem.status == "IN_PROGRESS":
+            raise ServiceError(
+                status_code=409,
+                code="DUPLICATE_ORDER_IN_FLIGHT",
+                message=f"Order for idempotency key '{idempotency_key}' is already in progress.",
+                details={"order_id": existing_idem.order_id},
+            )
+        raise ServiceError(
+            status_code=409,
+            code="DUPLICATE_ORDER_ALREADY_TERMINATED",
+            message=(
+                f"Idempotency key '{idempotency_key}' already ended in status "
+                f"'{existing_idem.status}'; retries must not silently create a second transaction."
+            ),
+            details={"order_id": existing_idem.order_id, "status": existing_idem.status},
+        )
+
+    order_id = payload.order_id or f"ORD-{uuid.uuid4().hex[:10].upper()}"
     transaction_key = f"O2C-{order_id}"
     integration_message_id = f"MSG-{uuid.uuid4().hex[:10].upper()}"
-    idempotency_key = payload.idempotency_key or f"IDEMP-{order_id}"
     trace_id, _ = current_trace_ids()
+
+    idem_row = SimGatewayIdempotency(
+        idempotency_key=idempotency_key,
+        order_id=order_id,
+        status="IN_PROGRESS",
+    )
+    db.add(idem_row)
+    db.commit()
 
     pt_url = settings.pulsetrace_api_url
     reservation_id: str | None = None
+    payment_id: str | None = None
     order_created = False
     base_ids: dict[str, Any] = {
         "order_id": order_id,
@@ -128,7 +236,7 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
         )
 
         try:
-            # 1. Order Validation (order-service also calls inventory-service over HTTP)
+            # 1. Order Validation (order-service validates pricing via inventory-service HTTP)
             t0 = time.perf_counter()
             val_resp = client.post(
                 f"{settings.order_service_url.rstrip('/')}/orders/validate",
@@ -138,11 +246,11 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     "currency": payload.currency,
                     "items": [item.model_dump() for item in payload.items],
                 },
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             val_ms = round((time.perf_counter() - t0) * 1000, 2)
             if val_resp.status_code >= 400:
-                reason = val_resp.json().get("error", {}).get("message", "Order validation failed.")
+                reason = _extract_error_message(val_resp, "Order validation failed.")
                 _emit_stage(
                     client,
                     pulsetrace_url=pt_url,
@@ -156,8 +264,12 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     failure_reason=reason,
                     extra_ids=base_ids,
                 )
+                idem_row.status = "FAILED"
+                db.commit()
                 raise ServiceError(
-                    status_code=val_resp.status_code, code="ORDER_VALIDATION_FAILED", message=reason
+                    status_code=val_resp.status_code,
+                    code="ORDER_VALIDATION_FAILED",
+                    message=reason,
                 )
             order_data = val_resp.json()
             order_created = True
@@ -183,12 +295,19 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     "order_id": order_id,
                     "items": [item.model_dump() for item in payload.items],
                 },
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             res_ms = round((time.perf_counter() - t0) * 1000, 2)
             if res_resp.status_code >= 400:
-                reason = (
-                    res_resp.json().get("error", {}).get("message", "Inventory reservation failed.")
+                reason = _extract_error_message(res_resp, "Inventory reservation failed.")
+                _compensate_saga(
+                    client,
+                    settings=settings,
+                    order_id=order_id,
+                    order_created=order_created,
+                    reservation_id=None,
+                    payment_id=None,
+                    reason=reason,
                 )
                 _emit_stage(
                     client,
@@ -203,11 +322,8 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     failure_reason=reason,
                     extra_ids=base_ids,
                 )
-                client.patch(
-                    f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/status",
-                    json={"status": "FAILED", "failure_reason": reason},
-                    headers=inject_trace_headers(),
-                )
+                idem_row.status = "FAILED"
+                db.commit()
                 raise ServiceError(
                     status_code=res_resp.status_code,
                     code="INVENTORY_RESERVATION_FAILED",
@@ -239,20 +355,19 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     "amount_cents": amount_cents,
                     "currency": payload.currency,
                 },
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             auth_ms = round((time.perf_counter() - t0) * 1000, 2)
             if auth_resp.status_code >= 400:
-                reason = auth_resp.json().get("error", {}).get("message", "Payment declined.")
-                # Compensate: release inventory reservation on payment failure
-                client.post(
-                    f"{settings.inventory_service_url.rstrip('/')}/reservations/{reservation_id}/release",
-                    headers=inject_trace_headers(),
-                )
-                client.patch(
-                    f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/status",
-                    json={"status": "COMPENSATED", "failure_reason": reason},
-                    headers=inject_trace_headers(),
+                reason = _extract_error_message(auth_resp, "Payment declined.")
+                final_tx_status = _compensate_saga(
+                    client,
+                    settings=settings,
+                    order_id=order_id,
+                    order_created=order_created,
+                    reservation_id=reservation_id,
+                    payment_id=None,
+                    reason=reason,
                 )
                 _emit_stage(
                     client,
@@ -261,12 +376,14 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     stage_code="PAYMENT_AUTHORIZATION",
                     ci_key="payment-service",
                     stage_status="FAILED",
-                    transaction_status="COMPENSATED",
+                    transaction_status=final_tx_status,
                     duration_ms=auth_ms,
                     message=f"{reason} Inventory reservation {reservation_id} released.",
                     failure_reason=reason,
                     extra_ids=base_ids,
                 )
+                idem_row.status = final_tx_status
+                db.commit()
                 raise ServiceError(
                     status_code=auth_resp.status_code, code="PAYMENT_FAILED", message=reason
                 )
@@ -288,7 +405,7 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
             t0 = time.perf_counter()
             cap_resp = client.post(
                 f"{settings.payment_service_url.rstrip('/')}/payments/{payment_id}/capture",
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             cap_ms = round((time.perf_counter() - t0) * 1000, 2)
             cap_resp.raise_for_status()
@@ -313,10 +430,40 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     "reservation_id": reservation_id,
                     "warehouse_zone": warehouse_zone,
                 },
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             shp_ms = round((time.perf_counter() - t0) * 1000, 2)
-            shp_resp.raise_for_status()
+            if shp_resp.status_code >= 400:
+                reason = _extract_error_message(shp_resp, "Warehouse fulfilment failed.")
+                final_tx_status = _compensate_saga(
+                    client,
+                    settings=settings,
+                    order_id=order_id,
+                    order_created=order_created,
+                    reservation_id=reservation_id,
+                    payment_id=payment_id,
+                    reason=reason,
+                )
+                _emit_stage(
+                    client,
+                    pulsetrace_url=pt_url,
+                    transaction_key=transaction_key,
+                    stage_code="WAREHOUSE_FULFILMENT",
+                    ci_key="warehouse-service",
+                    stage_status="FAILED",
+                    transaction_status=final_tx_status,
+                    duration_ms=shp_ms,
+                    message=f"{reason} Payment {payment_id} refunded & stock released.",
+                    failure_reason=reason,
+                    extra_ids=base_ids,
+                )
+                idem_row.status = final_tx_status
+                db.commit()
+                raise ServiceError(
+                    status_code=shp_resp.status_code,
+                    code="WAREHOUSE_FULFILMENT_FAILED",
+                    message=reason,
+                )
             shp_data = shp_resp.json()
             shipment_id = shp_data["shipment_id"]
             base_ids["shipment_id"] = shipment_id
@@ -353,7 +500,7 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                     "amount_cents": amount_cents,
                     "currency": payload.currency,
                 },
-                headers=inject_trace_headers(),
+                headers=_downstream_headers(request),
             )
             inv_ms = round((time.perf_counter() - t0) * 1000, 2)
             inv_resp.raise_for_status()
@@ -385,14 +532,13 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                 extra_ids=base_ids,
             )
 
-            # Mark order complete
             client.patch(
                 f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/status",
                 json={"status": "COMPLETED"},
                 headers=inject_trace_headers(),
             )
 
-            return SubmitOrderOut(
+            out = SubmitOrderOut(
                 transaction_key=transaction_key,
                 order_id=order_id,
                 reservation_id=reservation_id,
@@ -406,26 +552,50 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                 status="COMPLETED",
                 trace_id=trace_id,
             )
+            idem_row.status = "COMPLETED"
+            idem_row.response_json = out.model_dump()
+            enqueue_outbox_event(
+                db,
+                SimGatewayOutboxEvent,
+                event_type="order.completed",
+                business_key=order_id,
+                correlation_id=integration_message_id,
+                message_id=integration_message_id,
+                payload={
+                    "order_id": order_id,
+                    "invoice_id": invoice_id,
+                    "shipment_id": shipment_id,
+                    "amount_cents": amount_cents,
+                    "currency": payload.currency.upper(),
+                    "customer_ref": payload.customer_ref,
+                    "recipient": payload.customer_ref,
+                    "summary": (
+                        f"Order {order_id} completed (invoice {invoice_id}, "
+                        f"shipment {shipment_id})."
+                    ),
+                },
+            )
+            db.commit()
+            flush_outbox_events(
+                db,
+                SimGatewayOutboxEvent,
+                integration_gateway_url=settings.integration_gateway_url,
+                source_service="api-gateway",
+            )
+            return out
         except ServiceError:
             raise
         except httpx.HTTPError as exc:
-            if reservation_id:
-                try:
-                    client.post(
-                        f"{settings.inventory_service_url.rstrip('/')}/reservations/{reservation_id}/release",
-                        headers=inject_trace_headers(),
-                    )
-                except httpx.HTTPError:
-                    pass
-            if order_created:
-                try:
-                    client.patch(
-                        f"{settings.order_service_url.rstrip('/')}/orders/{order_id}/status",
-                        json={"status": "FAILED", "failure_reason": str(exc)},
-                        headers=inject_trace_headers(),
-                    )
-                except httpx.HTTPError:
-                    pass
+            reason = f"{type(exc).__name__}: {exc}"
+            final_tx_status = _compensate_saga(
+                client,
+                settings=settings,
+                order_id=order_id,
+                order_created=order_created,
+                reservation_id=reservation_id,
+                payment_id=payment_id,
+                reason=reason,
+            )
             _emit_stage(
                 client,
                 pulsetrace_url=pt_url,
@@ -433,13 +603,49 @@ def submit_order(payload: SubmitOrderIn) -> SubmitOrderOut:
                 stage_code="DOWNSTREAM_CALL",
                 ci_key="api-gateway",
                 stage_status="FAILED",
-                transaction_status="FAILED",
-                message="Downstream service communication error.",
-                failure_reason=str(exc),
+                transaction_status=final_tx_status,
+                message=f"Downstream service communication error ({type(exc).__name__}).",
+                failure_reason=reason,
                 extra_ids=base_ids,
             )
+            idem_row.status = final_tx_status
+            enqueue_outbox_event(
+                db,
+                SimGatewayOutboxEvent,
+                event_type="order.compensated",
+                business_key=order_id,
+                correlation_id=integration_message_id,
+                message_id=f"{integration_message_id}-COMP",
+                payload={
+                    "order_id": order_id,
+                    "status": final_tx_status,
+                    "reason": reason,
+                    "customer_ref": payload.customer_ref,
+                    "recipient": payload.customer_ref,
+                    "summary": f"Order {order_id} {final_tx_status.lower()}: {reason}",
+                },
+            )
+            db.commit()
+            flush_outbox_events(
+                db,
+                SimGatewayOutboxEvent,
+                integration_gateway_url=settings.integration_gateway_url,
+                source_service="api-gateway",
+            )
+            status_out = 504 if isinstance(exc, httpx.TimeoutException) else 503
             raise ServiceError(
-                status_code=503,
-                code="DOWNSTREAM_UNAVAILABLE",
-                message="One or more downstream enterprise services were unavailable.",
+                status_code=status_out,
+                code="DOWNSTREAM_TIMEOUT" if status_out == 504 else "DOWNSTREAM_UNAVAILABLE",
+                message="Downstream enterprise service failed or timed out; saga compensated.",
             ) from exc
+
+
+@app.post("/outbox/flush")
+def flush_gateway_outbox(db: Session = Depends(get_db)) -> dict[str, int]:
+    settings = get_sim_settings()
+    return flush_outbox_events(
+        db,
+        SimGatewayOutboxEvent,
+        integration_gateway_url=settings.integration_gateway_url,
+        source_service="api-gateway",
+    )

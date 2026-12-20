@@ -222,6 +222,8 @@ class ProcessTransaction(Base):
     payment_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     shipment_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     purchase_order_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    production_order_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    period_key: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     integration_message_id: Mapped[str | None] = mapped_column(
         String(80), nullable=True, index=True
     )
@@ -318,3 +320,65 @@ class AuditEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class IntegrationMessageRecord(Base):
+    """Control-plane record of asynchronous integration deliveries and DLQ events."""
+
+    __tablename__ = "integration_message_records"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "message_id", name="uq_intg_org_msg"),
+        Index("ix_intg_msg_status_updated", "status", "updated_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    message_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    correlation_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    source_service: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_service: Mapped[str] = mapped_column(String(80), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    business_key: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class ScheduledJobRun(Base):
+    """Execution history for scheduled and triggered enterprise batch jobs."""
+
+    __tablename__ = "scheduled_job_runs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "job_run_id", name="uq_job_org_run"),
+        Index("ix_job_code_started", "job_code", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    job_run_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    job_code: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    job_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    scheduled_for: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

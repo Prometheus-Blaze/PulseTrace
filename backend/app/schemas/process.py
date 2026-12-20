@@ -39,6 +39,8 @@ class StageEventIn(BaseModel):
     payment_id: str | None = Field(default=None, max_length=80)
     shipment_id: str | None = Field(default=None, max_length=80)
     purchase_order_id: str | None = Field(default=None, max_length=80)
+    production_order_id: str | None = Field(default=None, max_length=80)
+    period_key: str | None = Field(default=None, max_length=40)
     integration_message_id: str | None = Field(default=None, max_length=80)
     trace_id: str | None = Field(default=None, max_length=64)
     span_id: str | None = Field(default=None, max_length=32)
@@ -77,6 +79,8 @@ class ProcessTransactionOut(BaseModel):
     payment_id: str | None
     shipment_id: str | None
     purchase_order_id: str | None
+    production_order_id: str | None = None
+    period_key: str | None = None
     integration_message_id: str | None
     trace_id: str | None
     customer_ref: str | None

@@ -50,8 +50,8 @@ const NAV_GROUPS: Array<{ heading: string; items: NavItem[] }> = [
   {
     heading: "Platform & Governance",
     items: [
-      { label: "Jobs & Automation", to: "/planned/jobs", icon: Clock, phase: "P5" },
-      { label: "Integrations", to: "/planned/integrations", icon: Webhook, phase: "P5" },
+      { label: "Jobs & Automation", to: "/jobs", icon: Clock },
+      { label: "Integrations", to: "/integrations", icon: Webhook },
       { label: "Runbooks & KB", to: "/planned/runbooks", icon: BookOpen, phase: "P5" },
       { label: "Scenario Lab", to: "/planned/scenario-lab", icon: FlaskConical, phase: "P3" },
       { label: "Analytics", to: "/planned/analytics", icon: BarChart3, phase: "P8" },

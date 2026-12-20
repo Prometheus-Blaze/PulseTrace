@@ -8,8 +8,10 @@ from backend.app.db.models import (
     BusinessProcess,
     CIRelationship,
     ConfigItem,
+    IntegrationMessageRecord,
     Organization,
     ProcessTransaction,
+    ScheduledJobRun,
     Team,
     TelemetrySpan,
     User,
@@ -97,6 +99,22 @@ def get_current_organization(
             )
             or 0
         ),
+        "integration_messages": int(
+            db.scalar(
+                select(func.count(IntegrationMessageRecord.id)).where(
+                    IntegrationMessageRecord.organization_id == org.id
+                )
+            )
+            or 0
+        ),
+        "scheduled_job_runs": int(
+            db.scalar(
+                select(func.count(ScheduledJobRun.id)).where(
+                    ScheduledJobRun.organization_id == org.id
+                )
+            )
+            or 0
+        ),
         "audit_events": int(
             db.scalar(select(func.count(AuditEvent.id)).where(AuditEvent.organization_id == org.id))
             or 0
@@ -114,11 +132,13 @@ def get_current_organization(
         users=[UserSummaryOut.model_validate(u) for u in users],
         counts=counts,
         phase_status={
-            "current_milestone": "Phase 0 + Phase 1a (Order-to-Cash Vertical Slice)",
+            "current_milestone": "Phase 1b (All 4 Processes & 13-Service Simulation)",
             "implemented_modules": [
                 "command_centre",
                 "business_processes",
                 "cmdb",
+                "integrations_feed",
+                "jobs_feed",
                 "audit_log",
             ],
             "planned_modules": {

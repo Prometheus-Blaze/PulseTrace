@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | **Phase 0** | Architecture & foundation | **Done (v0.1.0)** | Repo structure, ADRs, docs, FastAPI backend skeleton, Alembic migration `0001`, Northstar seed, `TelemetryStore` interface, Docker/OTel configs, React/TS/Vite shell, passing tests & build. |
 | **Phase 1a** | Order-to-Cash vertical slice | **Done (v0.1.0)** | 6 independent FastAPI services (`api_gateway`, `order`, `inventory`, `payment`, `warehouse`, `finance`), real HTTP + W3C `traceparent`, DB persistence, idempotent payment, seeded generator, passing multi-process integration test. |
-| **Phase 1b** | Full Northstar simulator | Planned | Add `customer_portal`, `procurement`, `integration_gateway`, `notification`, `job_scheduler`, `analytics_reporting`; wire Procure-to-Pay, Record-to-Report, Plan-to-Produce synthetic flows. |
+| **Phase 1a+1b** | Telemetry hardening & 13-service enterprise expansion | **Done (v0.2.0)** | `BatchSpanProcessor` + pooled HTTP export (measured 7.7x O2C speedup), 10 O2C reliability tests, per-service isolated DBs, transactional outbox + DLQ/replay (`integration-gateway`, `notification`, `customer-portal`), full **Procure-to-Pay**, **Record-to-Report**, and **Plan-to-Produce** workflows across all 13 services, migration `0002`, selective `--group` startup, opt-in Postgres test harness. |
 | **Phase 2** | Telemetry infrastructure | Planned | Run OTel Collector + Prometheus + Tempo + Loki (via Docker host); implement real `PrometheusAdapter`, `TempoAdapter`, `LokiAdapter` behind `TelemetryStore`; trace-to-log & trace-to-metric correlation. |
 | **Phase 3** | Scenario Laboratory | Planned | JSON/YAML catalogue of >=60 scenarios (12 categories + compound); >=20 executable isolated fault injectors with auto-recovery & hard TTL; immutable ground-truth store isolated from detection/AI. |
 | **Phase 4** | Incident intelligence | Planned | Ingestion pipeline, static/rolling/EWMA/percentile anomaly detection, alert deduplication/grouping/suppression, automatic incident generation, CMDB blast-radius & affected-transaction linkage. |
@@ -18,8 +18,11 @@
 ## Milestone Log
 
 ### Milestone 1 (2026-12-20) — Phase 0 + Phase 1a
-- Established full monorepo layout, initial ADRs (`ADR-001`..`ADR-006`), architecture docs, learning guides, and evaluation methodology.
-- Built PulseTrace backend control plane with Alembic migrations, Northstar Industrial Group deterministic seed, CMDB graph API, Business Process Explorer API, transaction cross-ID search, append-only audit log, and `TelemetryStore` adapter boundary.
-- Built and verified the 6-service Order-to-Cash multi-process simulator slice with real HTTP communication and W3C `traceparent` propagation.
-- Built Docker Compose + OTel Collector/Prometheus/Tempo/Loki manifests (unverified at runtime locally due to missing Docker binary).
-- Built React + TypeScript + Vite + Tailwind Phase 0 workspace wired exclusively to live backend endpoints.
+- Established monorepo layout, ADRs (`ADR-001`..`ADR-006`), architecture docs, learning guides, and evaluation methodology.
+- Built PulseTrace backend control plane, Alembic migration `0001`, Northstar seed, CMDB graph API, Business Process Explorer, and 6-service Order-to-Cash multi-process slice.
+
+### Milestone 2 (2026-12-20) — Phase 1a Hardening + Phase 1b Expansion
+- Replaced synchronous per-span exporter with `FilteringBatchSpanProcessor` + OpenTelemetry `BatchSpanProcessor` + persistent pooled `httpx.Client` (mean O2C latency dropped from `6034.25 ms` to `782.04 ms` across 10 benchmark orders with 100% span completeness).
+- Added 10 O2C reliability & invariant tests (duplicate order idempotency, double capture/compensation prevention, concurrency oversell prevention, payment timeout, inventory unavailability, warehouse failure + payment refund, mid-workflow process termination, ledger consistency).
+- Expanded Northstar to **13 independent microservices** with per-service DB ownership boundaries (`ADR-007`), transactional outbox + durable `integration-gateway` with bounded retries/DLQ/replay (`ADR-008`), and selective `--group` startup (`ADR-009`).
+- Implemented and verified **Order-to-Cash**, **Procure-to-Pay**, **Record-to-Report**, and **Plan-to-Produce** end-to-end across real OS subprocesses, Alembic migration `0002`, live frontend Integration & Jobs views, and opt-in PostgreSQL integration tests.

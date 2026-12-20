@@ -3,11 +3,36 @@ import type { ReactNode } from "react";
 export function StatusBadge({ status }: { status: string }) {
   const upper = status.toUpperCase();
   let style = { backgroundColor: "var(--pt-accent-soft)", color: "var(--pt-accent)" };
-  if (["OK", "OPERATIONAL", "COMPLETED", "SUCCEEDED", "LIVE", "RECONCILED"].includes(upper)) {
+  if (
+    [
+      "OK",
+      "OPERATIONAL",
+      "COMPLETED",
+      "SUCCEEDED",
+      "LIVE",
+      "RECONCILED",
+      "DELIVERED",
+      "RECOVERED_DELIVERED",
+    ].includes(upper)
+  ) {
     style = { backgroundColor: "var(--pt-ok-bg)", color: "var(--pt-ok)" };
-  } else if (["IN_PROGRESS", "COMPENSATED", "HIGH", "WARNING", "DEGRADED"].includes(upper)) {
+  } else if (
+    ["IN_PROGRESS", "COMPENSATED", "HIGH", "WARNING", "DEGRADED", "PARTIAL", "PENDING"].includes(
+      upper
+    )
+  ) {
     style = { backgroundColor: "var(--pt-warn-bg)", color: "var(--pt-warn)" };
-  } else if (["FAILED", "ERROR", "CRITICAL", "DECLINED"].includes(upper)) {
+  } else if (
+    [
+      "FAILED",
+      "ERROR",
+      "CRITICAL",
+      "DECLINED",
+      "DEAD_LETTERED",
+      "BLOCKED_VARIANCE",
+      "MATERIAL_SHORTAGE",
+    ].includes(upper)
+  ) {
     style = { backgroundColor: "var(--pt-err-bg)", color: "var(--pt-err)" };
   }
   return (

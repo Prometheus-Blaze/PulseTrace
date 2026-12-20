@@ -108,6 +108,8 @@ export interface ProcessTransaction {
   payment_id: string | null;
   shipment_id: string | null;
   purchase_order_id: string | null;
+  production_order_id: string | null;
+  period_key: string | null;
   integration_message_id: string | null;
   trace_id: string | null;
   customer_ref: string | null;
@@ -119,6 +121,38 @@ export interface ProcessTransaction {
   started_at: string;
   completed_at: string | null;
   updated_at: string;
+}
+
+export interface IntegrationMessageItem {
+  id: number;
+  message_id: string;
+  correlation_id: string | null;
+  trace_id: string | null;
+  source_service: string;
+  target_service: string;
+  event_type: string;
+  business_key: string | null;
+  status: string;
+  attempt_count: number;
+  last_error: string | null;
+  payload_json: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JobRunItem {
+  id: number;
+  job_run_id: string;
+  job_code: string;
+  job_name: string;
+  status: string;
+  scheduled_for: string;
+  started_at: string;
+  completed_at: string | null;
+  duration_ms: number | null;
+  retry_count: number;
+  summary_json: Record<string, unknown>;
+  error_message: string | null;
 }
 
 export interface StageEvent {
@@ -195,5 +229,7 @@ export const api = {
     apiGet<ProcessTransactionDetail>(`/api/v1/transactions/${encodeURIComponent(txKey)}`),
   traceSpans: (traceId: string) =>
     apiGet<SpanItem[]>(`/api/v1/telemetry/traces/${encodeURIComponent(traceId)}`),
+  integrationMessages: () => apiGet<IntegrationMessageItem[]>("/api/v1/integrations/messages?limit=100"),
+  jobRuns: () => apiGet<JobRunItem[]>("/api/v1/jobs/runs?limit=100"),
   auditEvents: () => apiGet<AuditEvent[]>("/api/v1/audit/events?limit=100"),
 };

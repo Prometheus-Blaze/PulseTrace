@@ -21,15 +21,15 @@ def test_cmdb_graph_and_transitive_dependency_traversal(client: TestClient) -> N
 
 def test_create_config_item_writes_audit_and_rejects_duplicate(client: TestClient) -> None:
     payload = {
-        "ci_key": "notification-service",
-        "name": "Notification Service",
+        "ci_key": "custom-edi-connector",
+        "name": "Custom EDI Connector",
         "ci_type": "microservice",
         "layer": "application",
         "criticality": "medium",
     }
     created = client.post("/api/v1/cmdb/items", json=payload)
     assert created.status_code == 201
-    assert created.json()["ci_key"] == "notification-service"
+    assert created.json()["ci_key"] == "custom-edi-connector"
 
     dup = client.post("/api/v1/cmdb/items", json=payload)
     assert dup.status_code == 409
@@ -37,4 +37,4 @@ def test_create_config_item_writes_audit_and_rejects_duplicate(client: TestClien
 
     audit = client.get("/api/v1/audit/events?action=cmdb.config_item.created")
     assert audit.status_code == 200
-    assert any(ev["resource_id"] == "notification-service" for ev in audit.json())
+    assert any(ev["resource_id"] == "custom-edi-connector" for ev in audit.json())

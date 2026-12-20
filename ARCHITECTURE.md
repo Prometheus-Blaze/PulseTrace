@@ -5,9 +5,11 @@
 PulseTrace Enterprise uses a **modular-monolith control plane** (`backend/`) paired with **genuinely distributed simulated enterprise services** (`simulator/`), an **isolated telemetry backend layer** (OpenTelemetry Collector + Prometheus + Tempo + Loki, abstracted behind `TelemetryStore`), and cleanly bounded future subsystems (`analytics/`, `ai/`, `evaluation/`).
 
 Key architectural rules:
-- **Real distributed boundaries where it matters:** Northstar microservices run as independent OS processes (locally) or containers (Docker Compose) communicating via HTTP with W3C `traceparent` propagation.
+- **Real distributed boundaries where it matters:** All 13 Northstar microservices run as independent OS processes (locally via selective `--group` startup) or containers (Docker Compose) communicating via HTTP and durable Integration Gateway messages with W3C `traceparent` propagation.
+- **Per-service data ownership:** Each microservice owns exclusively its own tables (isolated SQLite WAL files locally, or dedicated PostgreSQL schemas `sim_<service>` in Postgres; see [ADR-007](docs/decisions/ADR-007-per-service-db-boundaries.md)).
 - **No premature microservice sprawl in the control plane:** The PulseTrace backend stays one modular FastAPI application until scale or team ownership warrants splitting (see [ADR-001](docs/decisions/ADR-001-modular-monolith-backend.md)).
-- **Business context first:** Every technical CI (`microservice`, `database`, `api`, `queue`) links upward through typed CMDB edges to `business_service` and `business_process` records.
+- **Lightweight durable async integration:** Uses per-service transactional outbox tables (`sim_outbox_events`) + HTTP `integration-gateway` with bounded retries, DLQ, and idempotent consumers instead of Kafka/RabbitMQ on hardware-constrained hosts (see [ADR-008](docs/decisions/ADR-008-lightweight-outbox-broker.md)).
+- **Business context first:** Every technical CI (`microservice`, `database`, `api`, `queue`) links upward through typed CMDB edges to `business_service` and `business_process` records across all 4 workflows (O2C, P2P, R2R, M2P).
 - **Strict isolation of ground truth:** Scenario fault records live in a separate subsystem boundary inaccessible to detection, RCA, and AI modules (see [ADR-005](docs/decisions/ADR-005-ground-truth-isolation.md)).
 - **Dual-database portability:** SQLAlchemy 2.0 + Alembic target PostgreSQL in Docker/production and SQLite WAL locally when Docker/PostgreSQL are unavailable (see [ADR-002](docs/decisions/ADR-002-dual-db-postgresql-sqlite.md)).
 

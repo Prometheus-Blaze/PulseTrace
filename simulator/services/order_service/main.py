@@ -7,9 +7,12 @@ from sqlalchemy.orm import Session
 
 from simulator.common.app_factory import create_simulator_app
 from simulator.common.config import get_sim_settings
-from simulator.common.db import SimOrder, SimOrderItem, get_sim_db
+from simulator.common.db import SimOrder, SimOrderItem
 from simulator.common.errors import ServiceError
+from simulator.common.service_db import make_service_db_dependency
 from simulator.common.telemetry import current_trace_ids, inject_trace_headers
+
+get_db = make_service_db_dependency("order-service")
 
 app, tracer = create_simulator_app(
     service_name="order-service",
@@ -46,7 +49,7 @@ class OrderOut(BaseModel):
 
 
 @app.post("/orders/validate", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
-def validate_order(payload: OrderValidateIn, db: Session = Depends(get_sim_db)) -> OrderOut:
+def validate_order(payload: OrderValidateIn, db: Session = Depends(get_db)) -> OrderOut:
     settings = get_sim_settings()
     trace_id, _ = current_trace_ids()
 
@@ -123,7 +126,7 @@ def validate_order(payload: OrderValidateIn, db: Session = Depends(get_sim_db)) 
 
 @app.patch("/orders/{order_id}/status", response_model=OrderOut)
 def update_order_status(
-    order_id: str, payload: OrderStatusPatchIn, db: Session = Depends(get_sim_db)
+    order_id: str, payload: OrderStatusPatchIn, db: Session = Depends(get_db)
 ) -> OrderOut:
     order = db.get(SimOrder, order_id)
     if order is None:
@@ -145,7 +148,7 @@ def update_order_status(
 
 
 @app.get("/orders/{order_id}", response_model=OrderOut)
-def get_order(order_id: str, db: Session = Depends(get_sim_db)) -> OrderOut:
+def get_order(order_id: str, db: Session = Depends(get_db)) -> OrderOut:
     order = db.get(SimOrder, order_id)
     if order is None:
         raise ServiceError(

@@ -6,12 +6,16 @@ from sqlalchemy.orm import Session
 
 from simulator.common import db as sim_db
 from simulator.common.fault_hooks import check_fault_injection_allowed
-from simulator.services.finance_service.main import app as finance_app
-from simulator.services.inventory_service.main import app as inventory_app
-from simulator.services.payment_service.main import app as payment_app
+from simulator.services.finance_service import main as finance_mod
+from simulator.services.inventory_service import main as inventory_mod
+from simulator.services.payment_service import main as payment_mod
+
+finance_app = finance_mod.app
+inventory_app = inventory_mod.app
+payment_app = payment_mod.app
 
 
-def _override_sim_db(app, db_url: str):
+def _override_sim_db(mod, db_url: str):
     sim_db.init_sim_db(db_url, seed_skus=True)
     engine = sim_db.get_sim_engine(db_url)
 
@@ -19,7 +23,7 @@ def _override_sim_db(app, db_url: str):
         with Session(engine) as session:
             yield session
 
-    app.dependency_overrides[sim_db.get_sim_db] = _get_session
+    mod.app.dependency_overrides[mod.get_db] = _get_session
     return engine
 
 
@@ -30,7 +34,7 @@ def test_fault_injection_defaults_disabled() -> None:
 
 def test_inventory_atomic_reserve_rejects_oversell_and_releases(tmp_path: Path) -> None:
     db_url = f"sqlite:///{(tmp_path / 'inv.db').as_posix()}"
-    engine = _override_sim_db(inventory_app, db_url)
+    engine = _override_sim_db(inventory_mod, db_url)
     try:
         with TestClient(inventory_app) as client:
             before = client.get("/skus/NS-PLC-420").json()["available_qty"]
@@ -64,7 +68,7 @@ def test_inventory_atomic_reserve_rejects_oversell_and_releases(tmp_path: Path) 
 
 def test_payment_idempotency_key_prevents_double_charge(tmp_path: Path) -> None:
     db_url = f"sqlite:///{(tmp_path / 'pay.db').as_posix()}"
-    engine = _override_sim_db(payment_app, db_url)
+    engine = _override_sim_db(payment_mod, db_url)
     try:
         with TestClient(payment_app) as client:
             payload = {
@@ -87,7 +91,7 @@ def test_payment_idempotency_key_prevents_double_charge(tmp_path: Path) -> None:
 
 def test_finance_creates_balanced_journal_entry(tmp_path: Path) -> None:
     db_url = f"sqlite:///{(tmp_path / 'fin.db').as_posix()}"
-    engine = _override_sim_db(finance_app, db_url)
+    engine = _override_sim_db(finance_mod, db_url)
     try:
         with TestClient(finance_app) as client:
             resp = client.post(

@@ -33,6 +33,8 @@ def test_alembic_upgrade_downgrade_and_idempotent_seed(tmp_path: Path) -> None:
         "process_stage_events",
         "telemetry_spans",
         "audit_events",
+        "integration_message_records",
+        "scheduled_job_runs",
     }
     assert expected.issubset(tables)
 

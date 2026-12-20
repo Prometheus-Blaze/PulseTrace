@@ -1,4 +1,4 @@
-"""Initialize local PulseTrace control-plane DB (Alembic + seed) and simulator DB."""
+"""Initialize PulseTrace control-plane DB (Alembic + seed) and isolated simulator DBs."""
 
 import sys
 from pathlib import Path
@@ -16,14 +16,21 @@ from backend.app.db.seed import seed_northstar
 from backend.app.db.session import create_db_engine
 from simulator.common.config import get_sim_settings
 from simulator.common.db import init_sim_db
+from simulator.common.service_db import resolve_service_db_url
+from simulator.services.analytics_service.main import init_analytics_db
+from simulator.services.customer_portal.main import init_portal_db
+from simulator.services.integration_gateway.main import init_integration_db
+from simulator.services.job_scheduler.main import init_scheduler_db
+from simulator.services.manufacturing_service.main import init_manufacturing_db
+from simulator.services.notification_service.main import init_notification_db
+from simulator.services.procurement_service.main import init_procurement_db
 
 
 def init_all() -> None:
     settings = get_settings()
     sim_settings = get_sim_settings()
 
-    # Ensure data dir exists before Alembic runs on SQLite
-    Path(ROOT / "data").mkdir(parents=True, exist_ok=True)
+    Path(ROOT / "data" / "sim").mkdir(parents=True, exist_ok=True)
 
     alembic_cfg = Config(str(ROOT / "backend" / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(ROOT / "backend" / "alembic"))
@@ -34,9 +41,30 @@ def init_all() -> None:
     with Session(engine) as db:
         org = seed_northstar(db)
         print(f"Control-plane DB ready & seeded: {org.name} ({org.slug})")
+    engine.dispose()
 
-    init_sim_db(sim_settings.simulator_database_url, seed_skus=True)
-    print(f"Simulator DB ready & SKU catalog seeded: {sim_settings.simulator_database_url}")
+    # Initialize isolated service databases cleanly before spawning processes
+    for svc, seed_skus in (
+        ("api-gateway", False),
+        ("order-service", False),
+        ("inventory-service", True),
+        ("payment-service", False),
+        ("warehouse-service", False),
+        ("finance-service", False),
+    ):
+        url, _ = resolve_service_db_url(svc)
+        init_sim_db(url, seed_skus=seed_skus, service_name=svc)
+
+    init_portal_db()
+    init_procurement_db()
+    init_integration_db()
+    init_notification_db()
+    init_scheduler_db()
+    init_analytics_db()
+    init_manufacturing_db()
+
+    db_target = sim_settings.simulator_database_url or sim_settings.simulator_db_dir
+    print(f"Isolated simulator DBs ready: {db_target}")
 
 
 if __name__ == "__main__":

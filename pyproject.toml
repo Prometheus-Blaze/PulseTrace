@@ -35,6 +35,9 @@ dev = [
 testpaths = ["backend/tests", "simulator/tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
+markers = [
+    "postgres: integration tests requiring a live PostgreSQL instance (POSTGRES_TEST_URL)",
+]
 filterwarnings = [
     "ignore::DeprecationWarning:pydantic.*",
 ]
