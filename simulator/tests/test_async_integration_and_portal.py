@@ -38,6 +38,19 @@ def _wait_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def _bootstrap_headers(pt_url: str) -> dict[str, str]:
+    resp = httpx.post(
+        f"{pt_url}/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Sim-Subprocess-Pass-123!",
+        },
+        timeout=5.0,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_portal_to_o2c_outbox_async_notification_and_dlq_recovery(tmp_path: Path) -> None:
     pt_db = f"sqlite:///{(tmp_path / 'pt_async.db').as_posix()}"
     sim_db_dir = (tmp_path / "sim_dbs").as_posix()
@@ -243,8 +256,11 @@ def test_portal_to_o2c_outbox_async_notification_and_dlq_recovery(tmp_path: Path
         assert len(httpx.get(f"{notif_url}/notifications?business_key=PO-DLQ-001").json()) == 1
 
         # Verify PulseTrace control plane mirrored integration message records
+        pt_hdrs = _bootstrap_headers(pt_url)
         pt_msgs = httpx.get(
-            f"{pt_url}/api/v1/integrations/messages?business_key=PO-DLQ-001", timeout=5.0
+            f"{pt_url}/api/v1/integrations/messages?business_key=PO-DLQ-001",
+            headers=pt_hdrs,
+            timeout=5.0,
         ).json()
         assert len(pt_msgs) == 1 and pt_msgs[0]["status"] == "RECOVERED_DELIVERED"
     finally:

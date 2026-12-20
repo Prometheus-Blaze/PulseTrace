@@ -39,6 +39,19 @@ def _wait_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def _bootstrap_headers(pt_url: str) -> dict[str, str]:
+    resp = httpx.post(
+        f"{pt_url}/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Sim-Subprocess-Pass-123!",
+        },
+        timeout=5.0,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_procure_to_pay_happy_path_rejection_and_variance_recovery(tmp_path: Path) -> None:
     pt_db = f"sqlite:///{(tmp_path / 'pt_p2p.db').as_posix()}"
     sim_db_dir = (tmp_path / "p2p_dbs").as_posix()
@@ -147,10 +160,15 @@ def test_procure_to_pay_happy_path_rejection_and_variance_recovery(tmp_path: Pat
         )
 
         # Cross-ID search & stage completeness in PulseTrace
-        search = httpx.get(f"{pt_url}/api/v1/transactions/search?q={po_id}", timeout=5.0).json()
+        pt_hdrs = _bootstrap_headers(pt_url)
+        search = httpx.get(
+            f"{pt_url}/api/v1/transactions/search?q={po_id}", headers=pt_hdrs, timeout=5.0
+        ).json()
         assert len(search) == 1 and search[0]["status"] == "COMPLETED"
         detail = httpx.get(
-            f"{pt_url}/api/v1/transactions/{p2p_data['transaction_key']}", timeout=5.0
+            f"{pt_url}/api/v1/transactions/{p2p_data['transaction_key']}",
+            headers=pt_hdrs,
+            timeout=5.0,
         ).json()
         assert len(detail["events"]) == 9
 

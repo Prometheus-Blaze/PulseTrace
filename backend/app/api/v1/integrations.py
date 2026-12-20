@@ -3,8 +3,9 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
+from backend.app.core.rbac import get_current_user
 from backend.app.db.base import utc_now
-from backend.app.db.models import IntegrationMessageRecord, Organization
+from backend.app.db.models import IntegrationMessageRecord, Organization, User
 from backend.app.db.session import get_db
 from backend.app.schemas.operations import IntegrationMessageIn, IntegrationMessageOut
 
@@ -64,6 +65,7 @@ def list_integration_messages(
     status_filter: str | None = Query(default=None, alias="status", max_length=40),
     business_key: str | None = Query(default=None, max_length=80),
     limit: int = Query(default=100, ge=1, le=500),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[IntegrationMessageOut]:

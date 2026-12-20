@@ -10,7 +10,8 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, get_default_org
-from backend.app.db.models import FaultInjection, Organization
+from backend.app.core.rbac import get_current_user, require_permission
+from backend.app.db.models import FaultInjection, Organization, User
 from backend.app.services.simulation_service import (
     deactivate_fault,
     get_service_url_map,
@@ -50,7 +51,9 @@ def _serialize_fault(row: FaultInjection) -> dict[str, Any]:
 
 
 @router.get("/catalog")
-def get_fault_catalog() -> dict[str, Any]:
+def get_fault_catalog(
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
     guard = check_fault_injection_allowed()
     return {
         "sandbox_enabled": guard.enabled,
@@ -66,6 +69,7 @@ def get_fault_catalog() -> dict[str, Any]:
 def list_faults(
     active_only: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -80,6 +84,7 @@ def list_faults(
 @router.post("/inject")
 def create_fault_injection(
     payload: FaultInjectRequest,
+    user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -92,6 +97,7 @@ def create_fault_injection(
         ttl_seconds=payload.ttl_seconds,
         experiment_id=payload.experiment_id,
         params=payload.params,
+        actor=user.email_synthetic,
     )
     return {
         "fault": _serialize_fault(res["fault"]),
@@ -103,6 +109,7 @@ def create_fault_injection(
 @router.post("/{fault_id}/deactivate")
 def stop_fault_injection(
     fault_id: str,
+    _user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -112,6 +119,7 @@ def stop_fault_injection(
 
 @router.post("/reset-all")
 def emergency_reset_faults(
+    _user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:

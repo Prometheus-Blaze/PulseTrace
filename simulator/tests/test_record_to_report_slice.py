@@ -36,6 +36,19 @@ def _wait_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def _bootstrap_headers(pt_url: str) -> dict[str, str]:
+    resp = httpx.post(
+        f"{pt_url}/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Sim-Subprocess-Pass-123!",
+        },
+        timeout=5.0,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_record_to_report_balances_unposted_block_and_period_close(tmp_path: Path) -> None:
     pt_db = f"sqlite:///{(tmp_path / 'pt_r2r.db').as_posix()}"
     sim_db_dir = (tmp_path / "r2r_dbs").as_posix()
@@ -209,9 +222,18 @@ def test_record_to_report_balances_unposted_block_and_period_close(tmp_path: Pat
         assert late_post.json()["error"]["code"] == "ACCOUNTING_PERIOD_CLOSED"
 
         # Verify PulseTrace recorded job runs & searchable R2R process by period_key
-        jobs = httpx.get(f"{pt_url}/api/v1/jobs/runs?job_code=r2r_period_close", timeout=5.0).json()
+        pt_hdrs = _bootstrap_headers(pt_url)
+        jobs = httpx.get(
+            f"{pt_url}/api/v1/jobs/runs?job_code=r2r_period_close",
+            headers=pt_hdrs,
+            timeout=5.0,
+        ).json()
         assert {j["status"] for j in jobs} == {"FAILED", "SUCCEEDED"}
-        r2r_txs = httpx.get(f"{pt_url}/api/v1/transactions/search?q=2026-11", timeout=5.0).json()
+        r2r_txs = httpx.get(
+            f"{pt_url}/api/v1/transactions/search?q=2026-11",
+            headers=pt_hdrs,
+            timeout=5.0,
+        ).json()
         assert {t["status"] for t in r2r_txs} == {"FAILED", "COMPLETED"}
         snaps = httpx.get(f"{analytics}/snapshots", timeout=5.0).json()
         assert len(snaps) == 1

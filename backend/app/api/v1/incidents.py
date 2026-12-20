@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from analytics.detector import detect_service_anomalies
 from analytics.rca import analyze_incident_rca
 from backend.app.api.deps import get_db, get_default_org
+from backend.app.core.rbac import get_current_user, require_permission
 from backend.app.db.models import (
     Alert,
     Incident,
@@ -19,6 +20,7 @@ from backend.app.db.models import (
     IncidentEvidence,
     IncidentTimelineEvent,
     Organization,
+    User,
 )
 from backend.app.services.incident_service import (
     INCIDENT_LIFECYCLE_STATES,
@@ -66,6 +68,9 @@ def _serialize_incident(inc: Incident) -> dict[str, Any]:
         "affected_processes": inc.affected_processes_json,
         "assigned_team": inc.assigned_team,
         "assigned_to": inc.assigned_to,
+        "problem_key": inc.problem_key,
+        "related_change_key": inc.related_change_key,
+        "recommended_runbook_key": inc.recommended_runbook_key,
         "rca_summary": inc.rca_summary_json,
         "resolution_summary": inc.resolution_summary,
         "acknowledged_at": inc.acknowledged_at.isoformat() if inc.acknowledged_at else None,
@@ -77,7 +82,9 @@ def _serialize_incident(inc: Incident) -> dict[str, Any]:
 
 
 @router.get("/lifecycle")
-def get_lifecycle_states() -> dict[str, list[str]]:
+def get_lifecycle_states(
+    _user: User = Depends(get_current_user),
+) -> dict[str, list[str]]:
     return {"states": INCIDENT_LIFECYCLE_STATES}
 
 
@@ -85,6 +92,7 @@ def get_lifecycle_states() -> dict[str, list[str]]:
 def list_alerts(
     status: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -120,6 +128,7 @@ def list_alerts(
 @router.post("/detect")
 def run_anomaly_detection(
     recent_minutes: int = Query(default=5, ge=1, le=60),
+    _user: User = Depends(require_permission("incidents:write")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -138,6 +147,7 @@ def list_incidents(
     status: str | None = Query(default=None),
     severity: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -153,6 +163,7 @@ def list_incidents(
 @router.post("")
 def create_manual_incident(
     payload: IncidentCreateRequest,
+    user: User = Depends(require_permission("incidents:write")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -164,7 +175,7 @@ def create_manual_incident(
         severity=payload.severity,
         priority=payload.priority,
         affected_service=payload.affected_service,
-        actor="operator@northstar.sim",
+        actor=user.email_synthetic,
         run_rca=True,
     )
     return _serialize_incident(inc)
@@ -173,6 +184,7 @@ def create_manual_incident(
 @router.get("/{incident_key}")
 def get_incident_detail(
     incident_key: str,
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -258,6 +270,7 @@ def get_incident_detail(
 def transition_incident_state(
     incident_key: str,
     payload: IncidentTransitionRequest,
+    user: User = Depends(require_permission("incidents:transition")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -266,7 +279,7 @@ def transition_incident_state(
         org.id,
         incident_key,
         to_status=payload.to_status,
-        actor=payload.actor,
+        actor=user.email_synthetic,
         assigned_team=payload.assigned_team,
         assigned_to=payload.assigned_to,
         note=payload.note,
@@ -279,6 +292,7 @@ def transition_incident_state(
 def post_incident_comment(
     incident_key: str,
     payload: IncidentCommentRequest,
+    user: User = Depends(require_permission("incidents:write")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -286,7 +300,7 @@ def post_incident_comment(
         db,
         org.id,
         incident_key,
-        author=payload.author,
+        author=user.email_synthetic,
         body=payload.body,
     )
     return {
@@ -300,6 +314,7 @@ def post_incident_comment(
 @router.post("/{incident_key}/reanalyze")
 def reanalyze_incident_rca(
     incident_key: str,
+    _user: User = Depends(require_permission("incidents:write")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:

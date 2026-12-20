@@ -68,7 +68,7 @@ class Team(Base):
 
 
 class User(Base):
-    """Synthetic enterprise identity record. Auth credentials are added in Phase 5."""
+    """Synthetic enterprise identity record with scrypt-hashed local/sandbox credentials."""
 
     __tablename__ = "users"
 
@@ -82,6 +82,8 @@ class User(Base):
     email_synthetic: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
     role: Mapped[str] = mapped_column(String(64), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    must_rotate_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
@@ -474,6 +476,9 @@ class Incident(Base):
     affected_processes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     assigned_team: Mapped[str | None] = mapped_column(String(80), nullable=True)
     assigned_to: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    problem_key: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    related_change_key: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    recommended_runbook_key: Mapped[str | None] = mapped_column(String(60), nullable=True)
     rca_summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     resolution_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -605,3 +610,251 @@ class EvaluationGroundTruth(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     evaluation_report_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
+class AuthSession(Base):
+    """Revocable hashed bearer token session bound to an enterprise user."""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class ProblemRecord(Base):
+    """Recurring root-cause problem record distinct from individual incidents."""
+
+    __tablename__ = "problem_records"
+    __table_args__ = (UniqueConstraint("organization_id", "problem_key", name="uq_prob_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    problem_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="Open", index=True)
+    root_cause_summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    known_error_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    workaround: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    corrective_action: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    owner_team: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    assignee: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    affected_services_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    affected_processes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    linked_incident_keys_json: Mapped[list[str]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class ChangeRequest(Base):
+    """Operational change, deployment record, approval, and rollback tracking."""
+
+    __tablename__ = "change_requests"
+    __table_args__ = (UniqueConstraint("organization_id", "change_key", name="uq_chg_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    change_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    category: Mapped[str] = mapped_column(String(30), nullable=False, default="Normal")
+    risk_level: Mapped[str] = mapped_column(String(20), nullable=False, default="Medium")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="Requested", index=True)
+    target_service: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    owner_email: Mapped[str] = mapped_column(String(160), nullable=False)
+    approver_email: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    implementation_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    validation_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    rollback_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    scheduled_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    scheduled_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deployed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    linked_incident_keys_json: Mapped[list[str]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class RunbookDocument(Base):
+    """Versioned SOP / Runbook with allowlisted executable sandbox actions."""
+
+    __tablename__ = "runbook_documents"
+    __table_args__ = (UniqueConstraint("organization_id", "runbook_key", name="uq_rbk_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    runbook_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    category: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="IncidentResponse"
+    )
+    version: Mapped[str] = mapped_column(String(20), nullable=False, default="1.0.0")
+    risk_level: Mapped[str] = mapped_column(String(20), nullable=False, default="Low")
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    owner_team: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    target_service: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    prerequisites_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    expected_outcome: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class RunbookExecution(Base):
+    """Audited execution record for allowlisted runbook actions."""
+
+    __tablename__ = "runbook_executions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "execution_key", name="uq_rbe_org_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    execution_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    runbook_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    incident_key: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="PendingApproval", index=True
+    )
+    requested_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    step_results_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    executed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SLODefinition(Base):
+    """Configurable technical SLO and contractual SLA objectives."""
+
+    __tablename__ = "slo_definitions"
+    __table_args__ = (UniqueConstraint("organization_id", "slo_key", name="uq_slo_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    slo_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    objective_type: Mapped[str] = mapped_column(String(10), nullable=False, default="SLO")
+    target_service: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    process_code: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    metric_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    target_value: Mapped[float] = mapped_column(Float, nullable=False)
+    window_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class PulseQLAuditLog(Base):
+    """Immutable log of compiled PulseQL queries and AI investigation usage."""
+
+    __tablename__ = "pulseql_audit_logs"
+    __table_args__ = (UniqueConstraint("organization_id", "query_key", name="uq_pql_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    query_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    actor_email: Mapped[str] = mapped_column(String(160), nullable=False)
+    natural_language: Mapped[str | None] = mapped_column(Text, nullable=True)
+    compiled_ast_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    generated_sql: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    execution_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    ai_provider: Mapped[str] = mapped_column(String(60), default="disabled", nullable=False)
+    ai_tokens_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ai_estimated_cost_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="EXECUTED")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class AIActionProposal(Base):
+    """Human-in-the-loop approval gate for AI-proposed simulation mitigations."""
+
+    __tablename__ = "ai_action_proposals"
+    __table_args__ = (UniqueConstraint("organization_id", "proposal_key", name="uq_aia_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    proposal_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    incident_key: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    action_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_service: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING_APPROVAL")
+    proposed_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    execution_result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BenchmarkRun(Base):
+    """Persistent aggregate benchmark output across reproducible scenarios."""
+
+    __tablename__ = "benchmark_runs"
+    __table_args__ = (UniqueConstraint("organization_id", "benchmark_key", name="uq_bmk_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    benchmark_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False, default=42)
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    report_markdown: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="COMPLETED")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

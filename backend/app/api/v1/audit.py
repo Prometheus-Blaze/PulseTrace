@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
-from backend.app.db.models import Organization
+from backend.app.core.rbac import require_permission
+from backend.app.db.models import Organization, User
 from backend.app.db.session import get_db
 from backend.app.schemas.audit import AuditEventOut
 from backend.app.services import audit_service
@@ -15,6 +16,7 @@ def list_audit_events(
     action: str | None = Query(default=None, max_length=80),
     resource_type: str | None = Query(default=None, max_length=60),
     limit: int = Query(default=100, ge=1, le=500),
+    _user: User = Depends(require_permission("audit:read")),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[AuditEventOut]:

@@ -34,7 +34,7 @@ def migrated_db(temp_db_url: str) -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(migrated_db: Session) -> Generator[TestClient, None, None]:
+def anon_client(migrated_db: Session) -> Generator[TestClient, None, None]:
     app = create_app()
 
     def _override_db() -> Generator[Session, None, None]:
@@ -44,3 +44,29 @@ def client(migrated_db: Session) -> Generator[TestClient, None, None]:
     with TestClient(app) as tc:
         yield tc
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client(anon_client: TestClient) -> TestClient:
+    resp = anon_client.post(
+        "/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Test-Bootstrap-Pass-947!",
+        },
+    )
+    assert resp.status_code in (201, 409)
+    if resp.status_code == 201:
+        token = resp.json()["access_token"]
+    else:
+        login = anon_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email_synthetic": "admin@northstar.example",
+                "password": "Test-Bootstrap-Pass-947!",
+            },
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+    anon_client.headers.update({"Authorization": f"Bearer {token}"})
+    return anon_client

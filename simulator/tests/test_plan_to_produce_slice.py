@@ -39,6 +39,19 @@ def _wait_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def _bootstrap_headers(pt_url: str) -> dict[str, str]:
+    resp = httpx.post(
+        f"{pt_url}/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Sim-Subprocess-Pass-123!",
+        },
+        timeout=5.0,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_plan_to_produce_execution_shortage_partial_and_retry(tmp_path: Path) -> None:
     pt_db = f"sqlite:///{(tmp_path / 'pt_m2p.db').as_posix()}"
     sim_db_dir = (tmp_path / "m2p_dbs").as_posix()
@@ -139,8 +152,11 @@ def test_plan_to_produce_execution_shortage_partial_and_retry(tmp_path: Path) ->
         )
 
         # Searchable in PulseTrace by production_order_id & async notification arrived
+        pt_hdrs = _bootstrap_headers(pt_url)
         found = httpx.get(
-            f"{pt_url}/api/v1/transactions/search?q={m2p['production_order_id']}", timeout=5.0
+            f"{pt_url}/api/v1/transactions/search?q={m2p['production_order_id']}",
+            headers=pt_hdrs,
+            timeout=5.0,
         ).json()
         assert len(found) == 1 and found[0]["status"] == "COMPLETED"
         ntfs = httpx.get(

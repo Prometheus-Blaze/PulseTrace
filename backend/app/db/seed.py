@@ -14,6 +14,7 @@ from backend.app.db.models import (
     Team,
     User,
 )
+from backend.app.services.governance_seed import seed_governance_baseline
 
 NORTHSTAR_SLUG = "northstar-industrial"
 
@@ -838,6 +839,8 @@ def seed_northstar(db: Session) -> Organization:
                 stage.name = stage_name
                 stage.responsible_ci_id = ci_id
                 stage.description = desc
+
+    seed_governance_baseline(db, org)
 
     if created_org:
         db.add(

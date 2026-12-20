@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
-from backend.app.db.models import Organization
+from backend.app.core.rbac import get_current_user
+from backend.app.db.models import Organization, User
 from backend.app.db.session import get_db
 from backend.app.schemas.process import (
     BusinessProcessOut,
@@ -17,6 +18,7 @@ router = APIRouter(tags=["processes"])
 
 @router.get("/processes", response_model=list[BusinessProcessOut])
 def list_processes(
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[BusinessProcessOut]:
@@ -28,6 +30,7 @@ def list_process_transactions(
     process_code: str,
     status_filter: str | None = Query(default=None, alias="status", max_length=30),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[ProcessTransactionOut]:
@@ -57,6 +60,7 @@ def ingest_stage_event(
 def search_transactions(
     q: str = Query(min_length=1, max_length=100),
     limit: int = Query(default=25, ge=1, le=100),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[ProcessTransactionOut]:
@@ -66,6 +70,7 @@ def search_transactions(
 @router.get("/transactions/{transaction_key}", response_model=ProcessTransactionDetailOut)
 def get_transaction(
     transaction_key: str,
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> ProcessTransactionDetailOut:

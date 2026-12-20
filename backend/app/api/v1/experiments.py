@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from analytics.detector import compute_telemetry_metrics
 from backend.app.api.deps import get_db, get_default_org
-from backend.app.db.models import EvaluationGroundTruth, Organization, SimulationRun
+from backend.app.core.rbac import get_current_user, require_permission
+from backend.app.db.models import EvaluationGroundTruth, Organization, SimulationRun, User
 from backend.app.services.simulation_service import inject_fault, reset_all_faults
 from evaluation.runner import (
     evaluate_experiment,
@@ -39,6 +40,7 @@ class EvaluateExperimentRequest(BaseModel):
 
 @router.get("")
 def list_experiments(
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -69,6 +71,7 @@ def list_experiments(
 @router.post("/start-with-fault")
 def start_experiment_and_inject_fault(
     payload: StartExperimentRequest,
+    user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -112,6 +115,7 @@ def start_experiment_and_inject_fault(
         intensity=payload.intensity,
         ttl_seconds=payload.ttl_seconds,
         experiment_id=exp_id,
+        actor=user.email_synthetic,
     )
     mark_fault_injected(db, org.id, exp_id)
     return {
@@ -127,6 +131,7 @@ def start_experiment_and_inject_fault(
 def recover_experiment_fault(
     experiment_id: str,
     incident_key: str | None = None,
+    _user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -139,6 +144,7 @@ def recover_experiment_fault(
 def run_experiment_evaluation(
     experiment_id: str,
     payload: EvaluateExperimentRequest,
+    _user: User = Depends(require_permission("faults:inject")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:

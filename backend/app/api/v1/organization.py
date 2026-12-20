@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import get_default_org
+from backend.app.core.rbac import get_current_user
 from backend.app.db.models import (
     AuditEvent,
     BusinessProcess,
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/organizations", tags=["organization"])
 
 @router.get("/current", response_model=OrganizationSummaryOut)
 def get_current_organization(
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> OrganizationSummaryOut:

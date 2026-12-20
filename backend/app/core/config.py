@@ -29,12 +29,15 @@ class Settings(BaseSettings):
 
     pulsetrace_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # Reserved for Phase 7 PulseQL & AI boundaries
+    # PulseQL & AI boundaries
     pulseql_max_expression_depth: int = Field(default=5, ge=1, le=10)
     pulseql_max_rows: int = Field(default=500, ge=1, le=5000)
     pulseql_query_timeout_seconds: int = Field(default=5, ge=1, le=30)
     ai_provider: str = "disabled"
     ai_model: str = ""
+    ai_api_key: str = ""
+    ai_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    pulsetrace_ingest_token: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:

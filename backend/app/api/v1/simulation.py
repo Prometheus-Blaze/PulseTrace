@@ -10,7 +10,8 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, get_default_org
-from backend.app.db.models import Organization, SimulationRun
+from backend.app.core.rbac import get_current_user, require_permission
+from backend.app.db.models import Organization, SimulationRun, User
 from backend.app.services.simulation_service import simulation_controller
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
@@ -52,6 +53,7 @@ def _serialize_run(run: SimulationRun) -> dict[str, Any]:
 
 @router.get("/status")
 def get_simulation_status(
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -75,6 +77,7 @@ def get_simulation_status(
 @router.post("/start")
 def start_simulation(
     payload: SimulationStartRequest,
+    user: User = Depends(require_permission("simulation:control")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -91,12 +94,14 @@ def start_simulation(
         max_amount=payload.max_amount,
         failure_probability=payload.failure_probability,
         participating_services=payload.participating_services,
+        actor=user.email_synthetic,
     )
     return _serialize_run(run)
 
 
 @router.post("/pause")
 def pause_simulation(
+    _user: User = Depends(require_permission("simulation:control")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -105,6 +110,7 @@ def pause_simulation(
 
 @router.post("/resume")
 def resume_simulation(
+    _user: User = Depends(require_permission("simulation:control")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -113,6 +119,7 @@ def resume_simulation(
 
 @router.post("/stop")
 def stop_simulation(
+    _user: User = Depends(require_permission("simulation:control")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -121,6 +128,7 @@ def stop_simulation(
 
 @router.post("/reset")
 def reset_simulation(
+    _user: User = Depends(require_permission("simulation:control")),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -130,6 +138,7 @@ def reset_simulation(
 @router.get("/history")
 def list_simulation_history(
     limit: int = Query(default=25, ge=1, le=100),
+    _user: User = Depends(get_current_user),
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:

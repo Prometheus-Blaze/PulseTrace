@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
-from backend.app.db.models import Organization
+from backend.app.core.rbac import get_current_user, require_permission
+from backend.app.db.models import Organization, User
 from backend.app.db.session import get_db
 from backend.app.schemas.cmdb import (
     CMDBGraphOut,
@@ -19,6 +20,7 @@ router = APIRouter(prefix="/cmdb", tags=["cmdb"])
 def list_items(
     ci_type: str | None = Query(default=None, max_length=50),
     layer: str | None = Query(default=None, max_length=40),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> list[ConfigItemOut]:
@@ -30,6 +32,7 @@ def list_items(
 def create_item(
     payload: ConfigItemCreateIn,
     request: Request,
+    _user: User = Depends(require_permission("cmdb:write")),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> ConfigItemOut:
@@ -44,6 +47,7 @@ def create_item(
 
 @router.get("/graph", response_model=CMDBGraphOut)
 def get_graph(
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> CMDBGraphOut:
@@ -53,6 +57,7 @@ def get_graph(
 @router.get("/items/{ci_key}/dependencies", response_model=ConfigItemDependenciesOut)
 def get_dependencies(
     ci_key: str,
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     org: Organization = Depends(get_default_org),
 ) -> ConfigItemDependenciesOut:

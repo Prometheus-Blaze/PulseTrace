@@ -37,6 +37,19 @@ def _wait_ready(url: str, timeout_s: float = 20.0) -> None:
     raise RuntimeError(f"Timed out waiting for {url}")
 
 
+def _bootstrap_headers(pt_url: str) -> dict[str, str]:
+    resp = httpx.post(
+        f"{pt_url}/api/v1/auth/bootstrap",
+        json={
+            "email_synthetic": "admin@northstar.example",
+            "password": "Sim-Subprocess-Pass-123!",
+        },
+        timeout=5.0,
+    )
+    resp.raise_for_status()
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_real_multiprocess_order_to_cash_with_otel_trace_continuity(tmp_path: Path) -> None:
     pt_db = f"sqlite:///{(tmp_path / 'pt.db').as_posix()}"
     sim_db = f"sqlite:///{(tmp_path / 'sim.db').as_posix()}"
@@ -136,13 +149,18 @@ def test_real_multiprocess_order_to_cash_with_otel_trace_continuity(tmp_path: Pa
         assert qty_after_ok == qty_before - 3
 
         # 2. Verify PulseTrace recorded all 9 Order-to-Cash stages & cross-ID search works
+        pt_hdrs = _bootstrap_headers(pt_url)
         detail = httpx.get(
-            f"{pt_url}/api/v1/transactions/{order['transaction_key']}", timeout=5.0
+            f"{pt_url}/api/v1/transactions/{order['transaction_key']}",
+            headers=pt_hdrs,
+            timeout=5.0,
         ).json()
         assert detail["status"] == "COMPLETED"
         assert len(detail["events"]) == 9
         inv_search = httpx.get(
-            f"{pt_url}/api/v1/transactions/search?q={order['invoice_id']}", timeout=5.0
+            f"{pt_url}/api/v1/transactions/search?q={order['invoice_id']}",
+            headers=pt_hdrs,
+            timeout=5.0,
         ).json()
         assert len(inv_search) == 1
         assert inv_search[0]["order_id"] == order["order_id"]
@@ -162,7 +180,9 @@ def test_real_multiprocess_order_to_cash_with_otel_trace_continuity(tmp_path: Pa
         }
         while time.monotonic() < deadline:
             spans = httpx.get(
-                f"{pt_url}/api/v1/telemetry/traces/{order['trace_id']}", timeout=5.0
+                f"{pt_url}/api/v1/telemetry/traces/{order['trace_id']}",
+                headers=pt_hdrs,
+                timeout=5.0,
             ).json()
             services_seen = {s["service_name"] for s in spans}
             if expected_services.issubset(services_seen):
