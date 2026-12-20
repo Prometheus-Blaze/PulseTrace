@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
-import { API_BASE, api, type TelemetryMetricsResponse, type TelemetryTimeseriesBucket } from "../lib/api";
+import {
+  API_BASE,
+  api,
+  getStoredToken,
+  type TelemetryMetricsResponse,
+  type TelemetryTimeseriesBucket,
+} from "../lib/api";
 
 function TimeseriesChart({
   buckets,
@@ -103,7 +109,9 @@ export function ObservabilityPage() {
       setSseConnected(false);
       return;
     }
-    const es = new EventSource(`${API_BASE}/api/v1/telemetry/stream?window_minutes=${windowMinutes}`);
+    const tok = getStoredToken();
+    const qs = `window_minutes=${windowMinutes}${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
+    const es = new EventSource(`${API_BASE}/api/v1/telemetry/stream?${qs}`);
     es.onopen = () => setSseConnected(true);
     es.onmessage = (evt) => {
       try {

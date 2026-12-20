@@ -39,6 +39,11 @@ export function CommandCentrePage() {
     refetchInterval: 10000,
   });
   const jobsQuery = useQuery({ queryKey: ["cc-jobs"], queryFn: api.jobRuns, refetchInterval: 10000 });
+  const changesQuery = useQuery({
+    queryKey: ["cc-changes"],
+    queryFn: () => api.changes(),
+    refetchInterval: 10000,
+  });
   const auditQuery = useQuery({ queryKey: ["cc-audit"], queryFn: api.auditEvents, refetchInterval: 10000 });
 
   const error = healthQuery.error || orgQuery.error;
@@ -50,6 +55,7 @@ export function CommandCentrePage() {
   const txs = txQuery.data ?? [];
   const intgs = intgQuery.data ?? [];
   const jobs = jobsQuery.data ?? [];
+  const changes = changesQuery.data ?? [];
   const audits = auditQuery.data ?? [];
 
   const kpis = [
@@ -238,8 +244,8 @@ export function CommandCentrePage() {
         )}
       </Panel>
 
-      <div className="grid gap-5 xl:grid-cols-12">
-        <div className="xl:col-span-8">
+      <div className="space-y-5">
+        <div>
           <Panel
             title="F. Recent Order-to-Cash Transactions"
             subtitle="Live distributed transactions across api-gateway → order → inventory → payment → warehouse → finance"
@@ -292,7 +298,7 @@ export function CommandCentrePage() {
           </Panel>
         </div>
 
-        <div className="xl:col-span-4">
+        <div>
           <Panel
             title="E. Recent Operational Activity"
             subtitle="Append-only control-plane audit events"
@@ -360,15 +366,26 @@ export function CommandCentrePage() {
 
         <Panel
           title="I. Recent Deployments & Changes"
-          subtitle="Change & Release Management (Phase 5)"
+          subtitle={`${changes.length} tracked change requests`}
           actions={
-            <Link to="/roadmap" className="text-sm font-medium" style={{ color: "var(--pt-accent)" }}>
-              Roadmap →
+            <Link to="/changes" className="text-sm font-medium" style={{ color: "var(--pt-accent)" }}>
+              Changes →
             </Link>
           }
         >
-          <div className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-            Change requests, deployment windows, and rollback correlation are scheduled for Phase 5. No synthetic deployment records are fabricated here.
+          <div className="space-y-2 text-sm">
+            {changes.slice(0, 4).map((c) => (
+              <div
+                key={c.change_key}
+                className="flex items-center justify-between gap-2 border-b pb-1.5 last:border-b-0"
+                style={{ borderColor: "var(--pt-border)" }}
+              >
+                <span className="truncate font-mono">
+                  {c.change_key} · {c.target_service}
+                </span>
+                <StatusBadge status={c.status} />
+              </div>
+            ))}
           </div>
         </Panel>
       </div>

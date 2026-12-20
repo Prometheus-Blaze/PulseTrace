@@ -1,37 +1,36 @@
 # PulseTrace Enterprise — Requirements Traceability
 
-Status legend: `[x]` Implemented & verified · `[~]` Partially implemented / skeleton ready · `[ ]` Planned in later phase.
+Status legend: `[x]` Implemented & verified locally · `[~]` Implemented & partially verified locally (external infra/key required for full runtime run).
 
 ## Part I–II: Product Vision & Enterprise Workspace
-- [x] Fictional organisation **Northstar Industrial Group** with 5 business units (Commerce, Manufacturing, Supply Chain, Finance, Corporate Services) and 8 teams
-- [~] Persistent enterprise navigation covering all modules (6 live views in Milestone 2; future phases honestly marked)
-- [~] Enterprise Command Centre (live org, CMDB, all 4 processes, async messages, and job run counts; incident/SLO panels arrive in Phases 4–5)
-- [x] Business Process Explorer (all 4 processes — **Order-to-Cash, Procure-to-Pay, Record-to-Report, Plan-to-Produce** — live with stages, transactions, and cross-ID search including `PO-`, `PRD-`, period keys, and `trace_id`)
-- [x] CMDB & Service Dependency Explorer (24 CIs across 13 services + external/DB nodes, 50 typed edges, upstream/downstream BFS traversal, interactive SVG view)
-- [~] Integration & Job feeds live at `/integrations` and `/jobs` (anomaly/baseline alerting arrives in Phase 4/5)
-- [ ] Observability Explorer (unified Prometheus/Tempo/Loki UI — Phase 2/8)
-- [ ] Alert Management (dedup, grouping, suppression, correlation — Phase 4)
-- [ ] Incident Management (full 9-state lifecycle, P1–P4, tasks, comments, SLAs — Phase 5)
-- [ ] Problem Management, Change & Release Management, Runbooks & KB — Phase 5
-- [ ] Scenario Laboratory (UI + 60+ catalog + ground-truth evaluation — Phase 3/8)
-- [ ] Analytics & Executive Reporting (MTTD/MTTA/MTTR/error budget — Phase 5/8)
+- [x] Fictional organisation **Northstar Industrial Group** with 5 business units, 8 teams, and all 11 enterprise roles
+- [x] Persistent full-workspace enterprise navigation across all active modules (with dark/light mode and keyboard-accessible controls)
+- [x] Enterprise Command Centre with live health, process health, incidents, service matrix, audit feed, transactions, integrations, jobs, and simulation status
+- [x] Business Process Explorer covering **Order-to-Cash**, **Procure-to-Pay**, **Record-to-Report**, and **Plan-to-Produce** with cross-ID search
+- [x] Live Service Topology & CMDB (24 CIs, 50 typed edges, upstream/downstream BFS traversal + live runtime telemetry edges & incident overlay)
+- [x] Live Observability Explorer (SSE real-time stream + time windows + trace waterfall inspection)
+- [x] Alert Inbox (deduplication by fingerprint, severity, occurrence tracking, correlation to incidents)
+- [x] Incident Management (9-state lifecycle `New -> Closed`, comments, timeline, evidence, RCA, contextual cross-links to Problems/Changes/Runbooks/PulseQL/Transactions)
+- [x] Problem Management (`PRB-*`, known errors, workarounds, corrective actions, bidirectional recurring incident linking)
+- [x] Change & Release Management (`CHG-*`, risk/category, `Change Manager` RBAC approval gate, deployment, rollback, incident hypothesis correlation)
+- [x] Knowledge & Runbook Management (`RBK-*` versioned SOPs, allowlisted sandbox action catalog, human approval gate before mutating execution)
+- [x] Analytics, SLOs & Error Budgets (MTTD, MTTA, MTTR, recurrence, severity dist, SLO attainment vs SLA compliance, error budget consumed %, CSV export, Executive vs Engineering view)
 
-## Part III: Controlled Enterprise Environment (Phase 1a + 1b)
-- [x] **13 independently running FastAPI microservices** with isolated per-service DB ownership (`ADR-007`)
-- [x] Batched OpenTelemetry span export via `BatchSpanProcessor` + persistent connection pooling + graceful shutdown
-- [x] Real cross-service HTTP calls & async Integration Gateway hops preserving W3C `traceparent`
-- [x] Transactional outbox (`sim_outbox_events`), idempotent consumers (`sim_inbox_consumed`), bounded retries, DLQ, and replay
-- [x] Complete executable **Order-to-Cash**, **Procure-to-Pay** (with 3-way match variance & recovery), **Record-to-Report** (with unbalanced/unposted guards & period close), and **Plan-to-Produce** (BOMs, shortages, partial yield, batch failure & recovery, costing)
-- [x] Service-group selective startup (`--group core|o2c|p2p|r2r|m2p|all`) respecting 8 GB host RAM
-- [x] Docker Compose manifest for all 13 services + PostgreSQL + OTel stack *(prepared; pending Docker host runtime check)*
+## Part III–IV: Simulation, Scenario Library & Isolation
+- [x] **13 independently running FastAPI microservices** (`--group core|o2c|p2p|r2r|m2p|all`) + batched OTel span export + transactional outbox/DLQ
+- [x] Validated JSON Scenario Catalogue containing **68 scenarios** across all **12 categories** (**29 `EXECUTABLE`** including **5 compound multi-fault scenarios**, **39 `DOCUMENTED_ONLY`**)
+- [x] Strict ADR-005 ground-truth isolation (`analytics/` never accesses `FaultInjection` or `EvaluationGroundTruth`, verified statically & dynamically)
+- [x] Recovery validation requiring `>= 2` consecutive healthy windows and minimum independent traces (`INSUFFICIENT_DATA` vs `PASS`, 95% bootstrap CIs)
 
-## Part IV–XV: Upcoming Phases & Governance
-- [ ] Scenario catalogue (>=60 definitions, >=20 executable fault scenarios) — Phase 3
-- [ ] Ground-truth isolation from detection/RCA/AI subsystems — Phase 3 (`ADR-005`)
-- [ ] Deterministic anomaly detection, event correlation, blast-radius scoring — Phase 4
-- [ ] Explainable root-cause ranking — Phase 6
-- [ ] PulseQL typed investigation DSL & AI synthesis — Phase 7 (`ADR-004`)
-- [x] Consistent API error envelope, Pydantic validation, append-only audit API, Alembic `0001`+`0002` migrations
-- [~] PostgreSQL integration test harness (`@pytest.mark.postgres` in `backend/tests/test_postgres_integration.py`; **not yet runtime-verified** against a live Postgres server on this host)
-- [ ] RBAC authentication & 11-role enforcement — Phase 5
-- [ ] Independent OpenTelemetry Demo validation & benchmark suite — Phase 9
+## Part V–VII: Analytical Engine, Benchmarks, PulseQL & RBAC
+- [x] Multi-signal anomaly detector (EWMA, rolling median/stddev, p95/error/traffic/job/integration/process signals, single-outlier noise suppression)
+- [x] Explainable multi-signal RCA (temporal precedence, trace self-time attribution, observed+CMDB edges, DB delay evidence, `ChangeRequest` correlation hypotheses, observed vs CMDB blast radius)
+- [x] Reproducible multi-scenario Benchmark Suite comparing static baseline vs statistical EWMA vs combined RCA (Precision, Recall, F1, FPR, Top-1, Top-3, MRR, Compound accuracy, JSON + Markdown reports)
+- [x] Scrypt password hashing + revocable bearer sessions (`POST /api/v1/auth/bootstrap`, `login`, `logout`, `users`) enforcing all 11 enterprise roles authoritatively in FastAPI
+- [x] Typed PulseQL v1.0 DSL compiler (max depth 5, max 20 predicates, 500 row cap, closed allowlist, bound SQLAlchemy parameters, tenant isolation, immutable audit log, 31 compiler/security/AI tests)
+- [x] Evidence-first AI assistant with Facts/Findings/Hypotheses separation, automatic abstention on empty evidence, human-approved `AIActionProposal` gate, and honest `deterministic_rule_mapper` fallback
+- [~] External LLM provider integration (`AI_PROVIDER`/`AI_API_KEY` server-side adapter implemented; runtime verification deferred until external provider API key supplied)
+
+## Part VIII–XI: Interoperability, Portability & Tests
+- [x] OTLP/HTTP JSON ingestion (`POST /api/v1/telemetry/otlp/v1/traces`) + `resource_attributes` `service.name` normalization + standalone `scripts/external_otel_producer.py` verified via generic detector/RCA
+- [~] Official multi-container Docker OpenTelemetry Demo & PostgreSQL live verification (`test_postgres_integration.py` + `docs/interoperability.md` prepared; skipped locally because Docker & PostgreSQL are not installed on host)

@@ -24,6 +24,20 @@ export function SimulationLabPage() {
   const [evalReport, setEvalReport] = useState<Record<string, unknown> | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [scCategory, setScCategory] = useState("");
+  const [scExecOnly, setScExecOnly] = useState(false);
+  const [scSearch, setScSearch] = useState("");
+
+  const scenariosQuery = useQuery({
+    queryKey: ["scenarios-cat", scCategory, scExecOnly, scSearch],
+    queryFn: () =>
+      api.scenarios({
+        category: scCategory || undefined,
+        execution_status: scExecOnly ? "EXECUTABLE" : undefined,
+        search: scSearch || undefined,
+      }),
+  });
+
   const simQuery = useQuery({
     queryKey: ["sim-status"],
     queryFn: api.simulationStatus,
@@ -48,9 +62,12 @@ export function SimulationLabPage() {
 
   const runningExp = (expQuery.data ?? []).find((e) => e.status === "RUNNING");
   const latestExp = runningExp ?? expQuery.data?.[0] ?? null;
-  const openIncident = (incidentsQuery.data ?? []).find(
-    (i) => !["Resolved", "Closed"].includes(i.status)
-  );
+  const targetSvcHint = runningExp?.injected_service ?? "payment-service";
+  const openIncident =
+    (incidentsQuery.data ?? []).find(
+      (i) => !["Resolved", "Closed"].includes(i.status) && i.affected_service === targetSvcHint
+    ) ??
+    (incidentsQuery.data ?? []).find((i) => !["Resolved", "Closed"].includes(i.status));
   const resolvedExpId = activeExpId ?? runningExp?.experiment_id ?? latestExp?.experiment_id ?? null;
   const resolvedIncidentKey =
     expIncidentKey ?? openIncident?.incident_key ?? latestExp?.incident_key ?? null;
@@ -84,6 +101,15 @@ export function SimulationLabPage() {
   const pauseMut = useMutation({
     mutationFn: api.simulationPause,
     onSuccess: invalidateAll,
+    onError: (e: Error) => setActionError(e.message),
+  });
+  const execScenarioMut = useMutation({
+    mutationFn: (scenarioId: string) => api.executeScenario(scenarioId, { ttl_seconds: 150 }),
+    onSuccess: (res) => {
+      setActionError(null);
+      setActiveExpId(res.experiment_id);
+      invalidateAll();
+    },
     onError: (e: Error) => setActionError(e.message),
   });
   const resumeMut = useMutation({
@@ -151,7 +177,7 @@ export function SimulationLabPage() {
     mutationFn: () => api.runDetection(1),
     onSuccess: (res) => {
       if (res.incident_keys.length > 0) {
-        setExpIncidentKey(res.incident_keys[0]);
+        setExpIncidentKey(res.incident_keys[res.incident_keys.length - 1]);
       }
       invalidateAll();
     },
@@ -671,6 +697,97 @@ export function SimulationLabPage() {
             </table>
           </div>
         ) : null}
+      </Panel>
+
+      <Panel
+        title={`Incident Scenario Catalogue (${scenariosQuery.data?.total_in_catalogue ?? 68} Scenarios)`}
+        subtitle={`${scenariosQuery.data?.executable_count ?? 29} EXECUTABLE in local sandbox · ${scenariosQuery.data?.documented_only_count ?? 39} DOCUMENTED_ONLY · ${scenariosQuery.data?.compound_count ?? 5} compound multi-fault scenarios`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="text"
+              value={scSearch}
+              onChange={(e) => setScSearch(e.target.value)}
+              placeholder="Search scenarios..."
+              className="rounded border px-2 py-1"
+              style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+            />
+            <select
+              value={scCategory}
+              onChange={(e) => setScCategory(e.target.value)}
+              className="rounded border px-2 py-1"
+              style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+            >
+              <option value="">All 12 Categories</option>
+              {(scenariosQuery.data?.categories ?? []).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1 font-medium">
+              <input
+                type="checkbox"
+                checked={scExecOnly}
+                onChange={(e) => setScExecOnly(e.target.checked)}
+              />
+              Executable only
+            </label>
+          </div>
+        }
+      >
+        <div className="max-h-96 overflow-y-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
+                <th className="py-1.5 pr-3">ID</th>
+                <th className="py-1.5 pr-3">Scenario</th>
+                <th className="py-1.5 pr-3">Category</th>
+                <th className="py-1.5 pr-3">Target Services</th>
+                <th className="py-1.5 pr-3">Type</th>
+                <th className="py-1.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(scenariosQuery.data?.scenarios ?? []).map((sc) => (
+                <tr key={sc.scenario_id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
+                  <td className="py-1.5 pr-3 font-mono font-semibold">{sc.scenario_id}</td>
+                  <td className="py-1.5 pr-3">
+                    <div className="font-medium">{sc.name}</div>
+                    <div className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+                      {sc.description}
+                    </div>
+                  </td>
+                  <td className="py-1.5 pr-3 font-mono text-xs">{sc.category}</td>
+                  <td className="py-1.5 pr-3 font-mono text-xs">{sc.affected_services.join(", ")}</td>
+                  <td className="py-1.5 pr-3">
+                    <StatusBadge status={sc.execution_status === "EXECUTABLE" ? "LIVE" : "PLANNED"} />
+                    {sc.compound ? (
+                      <span className="ml-1 rounded bg-purple-500/15 px-1.5 py-0.5 font-mono text-xs text-purple-300">
+                        COMPOUND
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-1.5 text-right">
+                    {sc.execution_status === "EXECUTABLE" ? (
+                      <button
+                        type="button"
+                        onClick={() => execScenarioMut.mutate(sc.scenario_id)}
+                        className="rounded bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-700"
+                      >
+                        Execute
+                      </button>
+                    ) : (
+                      <span className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+                        Reference Only
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Panel>
     </div>
   );

@@ -1,40 +1,23 @@
 import { Panel, StatusBadge } from "../components/ui";
 
-const ROADMAP_ITEMS = [
+const INFRA_LIMITATION_ITEMS = [
   {
-    module: "Problem Management",
-    phase: "Phase 5",
+    module: "PostgreSQL Integration Verification",
+    status: "CI / Docker Ready",
     scope:
-      "Recurring root-cause problem records, known errors, workarounds, and permanent corrective actions.",
+      "Alembic migrations 0001-0004 and PostgreSQL test suites are implemented; runtime execution requires a local or CI PostgreSQL 16 instance (currently skipped on SQLite dev workstation).",
   },
   {
-    module: "Change & Release Management",
-    phase: "Phase 5",
+    module: "Full Official OpenTelemetry Demo (Docker Compose)",
+    status: "Documented",
     scope:
-      "Change requests, risk assessments, approvals, rollback plans, and deployment hypothesis correlation.",
+      "OTLP/HTTP JSON trace ingestion and standalone Python OTel verification (scripts/external_otel_producer.py) are runtime-verified locally; full Docker Compose upstream OTel Demo deployment is documented in docs/interoperability.md.",
   },
   {
-    module: "Knowledge & Runbook Management",
-    phase: "Phase 5",
+    module: "External LLM Provider Key Integration",
+    status: "Optional",
     scope:
-      "Versioned SOPs, prerequisites, risk classifications, expected outcomes, and approval requirements.",
-  },
-  {
-    module: "PulseQL AI Investigation",
-    phase: "Phase 7",
-    scope:
-      "Closed typed investigation DSL (depth <= 5, allowlist, parameterised read-only execution) with evidence-first synthesis.",
-  },
-  {
-    module: "Executive Analytics & Reporting",
-    phase: "Phase 8",
-    scope:
-      "Measured MTTD, MTTA, MTTR, SLA compliance, error budgets, change failure rates, and process disruption duration.",
-  },
-  {
-    module: "Independent OTel Validation",
-    phase: "Phase 9",
-    scope: "External OpenTelemetry Demo ingestion and 60-scenario benchmark suite.",
+      "Server-side LLM provider abstraction operates automatically when AI_PROVIDER and AI_API_KEY are configured; without keys, PulseQL operates transparently via direct DSL and deterministic non-LLM rule mapping.",
   },
 ];
 
@@ -42,27 +25,30 @@ export function PlannedModulePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Platform Roadmap</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Environment &amp; Infrastructure Status</h1>
         <p className="mt-1 text-base" style={{ color: "var(--pt-text-muted)" }}>
-          Modules below are scheduled for upcoming engineering phases and are intentionally not represented as active features.
+          All core Phase 2 enterprise modules (Incidents, Problems, Changes, Runbooks, PulseQL, Benchmarks, SLOs, and Analytics) are live. Items below reflect external infrastructure deferred in Dockerless local mode.
         </p>
       </div>
 
-      <Panel title="Scheduled Enterprise Modules" subtitle="Honest milestone status (Objective 8)">
+      <Panel
+        title="External Infrastructure & Optional Integrations"
+        subtitle="Honest local environment boundaries (8 GB Windows SQLite Sandbox)"
+      >
         <div className="space-y-3 text-base">
-          {ROADMAP_ITEMS.map((item) => (
+          {INFRA_LIMITATION_ITEMS.map((item) => (
             <div
               key={item.module}
               className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4"
               style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
             >
-              <div>
+              <div className="max-w-3xl">
                 <div className="text-lg font-semibold">{item.module}</div>
                 <div className="mt-1 text-sm" style={{ color: "var(--pt-text-muted)" }}>
                   {item.scope}
                 </div>
               </div>
-              <StatusBadge status={item.phase} />
+              <StatusBadge status={item.status} />
             </div>
           ))}
         </div>

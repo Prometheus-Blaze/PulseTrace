@@ -2,7 +2,7 @@
 
 ## 1. Architectural Style & Guiding Principles
 
-PulseTrace Enterprise uses a **modular-monolith control plane** (`backend/`) paired with **genuinely distributed simulated enterprise services** (`simulator/`), an **isolated telemetry backend layer** (OpenTelemetry Collector + Prometheus + Tempo + Loki, abstracted behind `TelemetryStore`), and cleanly bounded future subsystems (`analytics/`, `ai/`, `evaluation/`).
+PulseTrace Enterprise uses a **modular-monolith control plane** (`backend/`) paired with **genuinely distributed simulated enterprise services** (`simulator/`), an **isolated telemetry ingestion & backend layer** (batched OpenTelemetry SDK + OTLP/HTTP JSON receiver + Prometheus/Tempo/Loki adapters behind `TelemetryStore`), **deterministic multi-signal analytics & RCA** (`analytics/`), **typed PulseQL DSL compiler & evidence-first AI assistant** (`ai/`), and an **isolated evaluation & benchmark harness** (`evaluation/`).
 
 Key architectural rules:
 - **Real distributed boundaries where it matters:** All 13 Northstar microservices run as independent OS processes (locally via selective `--group` startup) or containers (Docker Compose) communicating via HTTP and durable Integration Gateway messages with W3C `traceparent` propagation.
@@ -18,17 +18,18 @@ Key architectural rules:
 ```mermaid
 flowchart TB
     subgraph Client["Enterprise Browser Workspace (React + TS + Vite)"]
-        UI["Command Centre | Process Explorer | CMDB | Audit | (Phase 2-8 Modules)"]
+        UI["Auth/RBAC | Command Centre | Simulation & 68 Scenarios | Observability | Topology | Processes | Incidents | Problems | Changes | Runbooks | PulseQL AI | Analytics & SLOs"]
     end
 
     subgraph ControlPlane["PulseTrace Backend (FastAPI Modular Monolith :8000)"]
-        API["REST API v1 + Consistent Error Envelope + Structured Logs"]
+        API["REST API v1 + 11-Role Scrypt RBAC + Audit Log + CSV Export"]
         CMDB["CMDB Service (Directed Graph & BFS Traversal)"]
         PROC["Business Process & Transaction Correlation Service"]
+        ITSM["Governance Services (Problems, Changes, Allowlisted Runbooks, SLOs)"]
         AUDIT["Append-Only Audit Service"]
-        TS_IFACE["TelemetryStore Adapter Interface"]
-        AN_STUB["Analytics Engine (Phase 4/6)"]
-        AI_STUB["PulseQL Compiler & AI Engine (Phase 7)"]
+        TS_IFACE["TelemetryStore + OTLP/HTTP JSON Normalizer"]
+        AN_STUB["Multi-Signal EWMA Detector & Self-Time RCA (analytics/)"]
+        AI_STUB["PulseQL v1.0 Allowlist Compiler & AI Assistant (ai/)"]
     end
 
     subgraph Data["Control-Plane Data Stores"]

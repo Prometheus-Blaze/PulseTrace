@@ -198,10 +198,39 @@ export interface AuditEvent {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
+const TOKEN_STORAGE_KEY = "pt-auth-token";
 
 export { API_BASE };
 
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export function clearStoredToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+function buildHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const tok = getStoredToken();
+  if (tok) {
+    headers.Authorization = `Bearer ${tok}`;
+  }
+  return headers;
+}
+
 async function handleResp<T>(resp: Response): Promise<T> {
+  if (resp.status === 401 && typeof window !== "undefined") {
+    clearStoredToken();
+    window.dispatchEvent(new CustomEvent("pt-auth-expired"));
+  }
   if (!resp.ok) {
     let message = `Request failed (${resp.status})`;
     try {
@@ -217,15 +246,26 @@ async function handleResp<T>(resp: Response): Promise<T> {
 }
 
 async function apiGet<T>(path: string): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`);
+  const resp = await fetch(`${API_BASE}${path}`, {
+    headers: buildHeaders(),
+  });
   return handleResp<T>(resp);
 }
 
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  return handleResp<T>(resp);
+}
+
+async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const resp = await fetch(`${API_BASE}${path}`, {
+    method: "PATCH",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
   });
   return handleResp<T>(resp);
 }
@@ -366,16 +406,34 @@ export interface IncidentItem {
   affected_processes: string[];
   assigned_team: string | null;
   assigned_to: string | null;
+  problem_key?: string | null;
+  related_change_key?: string | null;
+  recommended_runbook_key?: string | null;
   rca_summary: {
+    score_methodology?: string;
     observed_facts?: string[];
     derived_findings?: string[];
+    observed_business_impact?: Array<{
+      process_code: string;
+      affected_technical_service: string;
+      affected_transactions: string[];
+      observed_degradation: string;
+      attribution_rationale: string;
+    }>;
+    potential_blast_radius?: {
+      upstream_services: string[];
+      downstream_services: string[];
+      affected_processes: string[];
+    };
     suspected_causes?: Array<{
       rank: number;
       service: string;
       cause_category: string;
       confidence_score: number;
+      evidence_score?: number;
       summary: string;
       evidence: string[];
+      evidence_breakdown?: Record<string, number>;
     }>;
     unverified_hypotheses?: string[];
     sample_trace_ids?: string[];
@@ -425,6 +483,121 @@ export interface IncidentDetailResponse {
     threshold_value: number;
     occurrence_count: number;
   }>;
+}
+
+export interface AuthUserProfile {
+  id: number;
+  email_synthetic: string;
+  display_name: string;
+  role: string;
+  is_active: boolean;
+  has_password: boolean;
+  permissions: string[];
+  team_id: number | null;
+}
+
+export interface ScenarioDefinitionItem {
+  scenario_id: string;
+  name: string;
+  description: string;
+  category: string;
+  severity: string;
+  compound: boolean;
+  execution_status: "EXECUTABLE" | "DOCUMENTED_ONLY";
+  affected_services: string[];
+  applicable_processes: string[];
+  supported_fault_mechanisms: Array<{
+    target_service: string;
+    fault_type: string;
+    default_intensity: number;
+    ttl_seconds: number;
+  }>;
+  expected_telemetry_signatures: string[];
+  expected_business_consequences: string[];
+  ground_truth_root_cause: string;
+}
+
+export interface ProblemRecordItem {
+  problem_key: string;
+  title: string;
+  description: string;
+  status: string;
+  root_cause_summary: string;
+  known_error_ref: string | null;
+  workaround: string;
+  corrective_action: string;
+  owner_team: string | null;
+  assignee: string | null;
+  affected_services: string[];
+  affected_processes: string[];
+  linked_incident_keys: string[];
+  recurrence_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChangeRequestItem {
+  change_key: string;
+  title: string;
+  description: string;
+  category: string;
+  risk_level: string;
+  status: string;
+  target_service: string;
+  owner_email: string;
+  approver_email: string | null;
+  implementation_plan: string;
+  validation_plan: string;
+  rollback_plan: string;
+  deployed_at: string | null;
+  linked_incident_keys: string[];
+  created_at: string;
+}
+
+export interface RunbookDocItem {
+  runbook_key: string;
+  title: string;
+  category: string;
+  version: string;
+  risk_level: string;
+  requires_approval: boolean;
+  owner_team: string | null;
+  target_service: string | null;
+  prerequisites: string[];
+  steps: Array<Record<string, unknown>>;
+  expected_outcome: string;
+  updated_at: string;
+}
+
+export interface RunbookExecItem {
+  execution_key: string;
+  runbook_key: string;
+  incident_key: string | null;
+  status: string;
+  requested_by: string;
+  approved_by: string | null;
+  step_results: Array<Record<string, unknown>>;
+  executed_at: string;
+  completed_at: string | null;
+}
+
+export interface SLOEvaluationItem {
+  slo_key: string;
+  name: string;
+  objective_type: "SLO" | "SLA";
+  target_service: string | null;
+  process_code: string | null;
+  metric_name: string;
+  target_value: number;
+  window_days: number;
+  actual_value: number | null;
+  sample_size: number;
+  met: boolean | null;
+  breached: boolean;
+  error_budget_total_pct: number | null;
+  error_budget_consumed_pct: number | null;
+  error_budget_remaining_pct: number | null;
+  calculation_methodology: string;
 }
 
 export interface ExperimentItem {
@@ -548,5 +721,163 @@ export const api = {
     apiPost<Record<string, unknown>>(
       `/api/v1/experiments/${encodeURIComponent(experimentId)}/evaluate`,
       { incident_key: incidentKey ?? null }
+    ),
+
+  // Auth & RBAC
+  authStatus: () =>
+    apiGet<{ bootstrap_required: boolean; supported_roles: string[] }>("/api/v1/auth/status"),
+  authBootstrap: (payload: { email_synthetic: string; password: string }) =>
+    apiPost<{ access_token: string; expires_at: string; user: AuthUserProfile }>(
+      "/api/v1/auth/bootstrap",
+      payload
+    ),
+  authLogin: (payload: { email_synthetic: string; password: string }) =>
+    apiPost<{ access_token: string; expires_at: string; user: AuthUserProfile }>(
+      "/api/v1/auth/login",
+      payload
+    ),
+  authLogout: () => apiPost<{ logged_out: boolean }>("/api/v1/auth/logout"),
+  authMe: () => apiGet<AuthUserProfile>("/api/v1/auth/me"),
+  authUsers: () => apiGet<AuthUserProfile[]>("/api/v1/auth/users"),
+  authCreateUser: (payload: {
+    email_synthetic: string;
+    display_name: string;
+    role: string;
+    password: string;
+  }) => apiPost<AuthUserProfile>("/api/v1/auth/users", payload),
+  authUpdateUser: (id: number, payload: { role?: string; is_active?: boolean }) =>
+    apiPatch<AuthUserProfile>(`/api/v1/auth/users/${id}`, payload),
+
+  // Scenarios & Benchmarks
+  scenarios: (params?: { category?: string; execution_status?: string; compound_only?: boolean; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.category) sp.set("category", params.category);
+    if (params?.execution_status) sp.set("execution_status", params.execution_status);
+    if (params?.compound_only) sp.set("compound_only", "true");
+    if (params?.search) sp.set("search", params.search);
+    const qs = sp.toString();
+    return apiGet<{
+      version: string;
+      categories: string[];
+      total_in_catalogue: number;
+      executable_count: number;
+      documented_only_count: number;
+      compound_count: number;
+      filtered_count: number;
+      scenarios: ScenarioDefinitionItem[];
+    }>(`/api/v1/scenarios${qs ? `?${qs}` : ""}`);
+  },
+  executeScenario: (scenarioId: string, payload?: { intensity_override?: number; ttl_seconds?: number }) =>
+    apiPost<{
+      experiment_id: string;
+      scenario_id: string;
+      compound: boolean;
+      injected_faults: Array<Record<string, unknown>>;
+    }>(`/api/v1/scenarios/${encodeURIComponent(scenarioId)}/execute`, payload ?? {}),
+  benchmarks: () => apiGet<Array<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>>("/api/v1/benchmarks"),
+  runBenchmark: (seed = 42, include_compound = true) =>
+    apiPost<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>("/api/v1/benchmarks/run", { seed, include_compound }),
+
+  // Problem, Change, Runbook, SLO Management
+  problems: (status?: string) =>
+    apiGet<ProblemRecordItem[]>(`/api/v1/problems${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  createProblem: (payload: Record<string, unknown>) =>
+    apiPost<ProblemRecordItem>("/api/v1/problems", payload),
+  updateProblem: (problemKey: string, payload: Record<string, unknown>) =>
+    apiPatch<ProblemRecordItem>(`/api/v1/problems/${encodeURIComponent(problemKey)}`, payload),
+
+  changes: (status?: string) =>
+    apiGet<ChangeRequestItem[]>(`/api/v1/changes${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  createChange: (payload: Record<string, unknown>) =>
+    apiPost<ChangeRequestItem>("/api/v1/changes", payload),
+  approveChange: (changeKey: string) =>
+    apiPost<ChangeRequestItem>(`/api/v1/changes/${encodeURIComponent(changeKey)}/approve`),
+  deployChange: (changeKey: string, linked_incident_keys: string[] = []) =>
+    apiPost<ChangeRequestItem>(`/api/v1/changes/${encodeURIComponent(changeKey)}/deploy`, {
+      linked_incident_keys,
+    }),
+  rollbackChange: (changeKey: string) =>
+    apiPost<ChangeRequestItem>(`/api/v1/changes/${encodeURIComponent(changeKey)}/rollback`),
+
+  runbookActions: () =>
+    apiGet<{ allowlisted_actions: Record<string, { label: string; mutating: boolean; description: string }> }>("/api/v1/runbooks/actions"),
+  runbooks: () => apiGet<{ runbooks: RunbookDocItem[]; executions: RunbookExecItem[] }>("/api/v1/runbooks"),
+  createRunbook: (payload: Record<string, unknown>) =>
+    apiPost<RunbookDocItem>("/api/v1/runbooks", payload),
+  executeRunbook: (runbookKey: string, incidentKey?: string) =>
+    apiPost<RunbookExecItem>(`/api/v1/runbooks/${encodeURIComponent(runbookKey)}/execute`, {
+      incident_key: incidentKey ?? null,
+    }),
+  approveRunbookExecution: (executionKey: string) =>
+    apiPost<RunbookExecItem>(
+      `/api/v1/runbooks/executions/${encodeURIComponent(executionKey)}/approve`
+    ),
+
+  slos: () => apiGet<SLOEvaluationItem[]>("/api/v1/slos"),
+  createSlo: (payload: Record<string, unknown>) => apiPost<SLOEvaluationItem>("/api/v1/slos", payload),
+
+  // Analytics & CSV Export
+  analyticsSummary: (params?: Record<string, string | number | undefined>) => {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params ?? {})) {
+      if (v !== undefined && v !== "") sp.set(k, String(v));
+    }
+    const qs = sp.toString();
+    return apiGet<Record<string, unknown>>(`/api/v1/analytics/summary${qs ? `?${qs}` : ""}`);
+  },
+  downloadAnalyticsCsv: async (windowDays = 30): Promise<void> => {
+    const resp = await fetch(`${API_BASE}/api/v1/analytics/export.csv?window_days=${windowDays}`, {
+      headers: buildHeaders(),
+    });
+    if (!resp.ok) throw new Error(`CSV download failed (${resp.status})`);
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pulsetrace-analytics.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // PulseQL & AI Assistant
+  pulseqlSchema: () =>
+    apiGet<{
+      version: string;
+      provider_status: {
+        ai_provider: string;
+        ai_model: string;
+        external_llm_configured: boolean;
+        mode: string;
+        max_expression_depth: number;
+        max_rows: number;
+        query_timeout_seconds: number;
+      };
+      entities: Record<string, { columns: string[]; default_fields: string[]; supports_time_window: boolean }>;
+    }>("/api/v1/pulseql/schema"),
+  pulseqlExecute: (payload: { query_text?: string; spec?: Record<string, unknown> }) =>
+    apiPost<{
+      query_key: string;
+      entity: string;
+      ast: Record<string, unknown>;
+      complexity: { depth: number; predicates: number };
+      generated_sql: string;
+      row_count: number;
+      execution_ms: number;
+      rows: Array<Record<string, unknown>>;
+    }>("/api/v1/pulseql/execute", payload),
+  pulseqlHistory: () =>
+    apiGet<Array<Record<string, unknown>>>("/api/v1/pulseql/history"),
+  aiInvestigate: (question: string, incidentKey?: string) =>
+    apiPost<Record<string, unknown>>("/api/v1/ai/investigate", {
+      question,
+      incident_key: incidentKey ?? null,
+    }),
+  aiProposals: () => apiGet<Array<Record<string, unknown>>>("/api/v1/ai/proposals"),
+  aiDecideProposal: (proposalKey: string, decision: "APPROVE" | "REJECT") =>
+    apiPost<Record<string, unknown>>(
+      `/api/v1/ai/proposals/${encodeURIComponent(proposalKey)}/decide`,
+      { decision }
     ),
 };

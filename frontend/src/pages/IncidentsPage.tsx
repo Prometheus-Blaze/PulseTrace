@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
 import { api } from "../lib/api";
 
@@ -226,6 +226,59 @@ export function IncidentsPage() {
                   ))}
                 </div>
 
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-2 rounded border p-2.5 text-xs"
+                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+                >
+                  <span className="font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
+                    Cross-Links:
+                  </span>
+                  <Link
+                    to="/problems"
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Problem: {inc.problem_key ?? "Link Problem"}
+                  </Link>
+                  <Link
+                    to="/changes"
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Change: {inc.related_change_key ?? "Inspect Changes"}
+                  </Link>
+                  <Link
+                    to="/runbooks"
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Runbook: {inc.recommended_runbook_key ?? "Open Runbooks"}
+                  </Link>
+                  <Link
+                    to={`/pulseql?q=${encodeURIComponent(
+                      `FIND traces WHERE service = ${inc.affected_service} DURING last 30 minutes ORDER BY duration_ms DESC LIMIT 20`
+                    )}`}
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Investigate in PulseQL →
+                  </Link>
+                  <Link
+                    to="/observability"
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Live Traces →
+                  </Link>
+                  <Link
+                    to="/processes"
+                    className="rounded border px-2 py-0.5 font-mono hover:bg-sky-500/10"
+                    style={{ borderColor: "var(--pt-border)", color: "var(--pt-accent)" }}
+                  >
+                    Business Transactions →
+                  </Link>
+                </div>
+
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: "var(--pt-border)" }}>
                   <span className="text-sm font-medium" style={{ color: "var(--pt-text-muted)" }}>
                     Transition:
@@ -303,6 +356,34 @@ export function IncidentsPage() {
                         <ul className="mt-1 list-disc pl-4" style={{ color: "var(--pt-text-muted)" }}>
                           {inc.rca_summary.observed_facts?.map((f) => (
                             <li key={f}>{f}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {(inc.rca_summary.observed_business_impact ?? []).length > 0 ? (
+                      <div className="rounded border p-2.5" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                        <div className="font-semibold">Observed Business Process Impact (Transaction-Verified)</div>
+                        <div className="mt-1.5 space-y-1.5">
+                          {inc.rca_summary.observed_business_impact?.map((imp) => (
+                            <div key={imp.process_code} className="text-xs">
+                              <span className="font-mono font-bold">{imp.process_code}</span> ·{" "}
+                              {imp.observed_degradation} —{" "}
+                              <span className="font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                                TXs: {imp.affected_transactions.slice(0, 5).join(", ")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {(inc.rca_summary.unverified_hypotheses ?? []).length > 0 ? (
+                      <div>
+                        <div className="font-semibold text-amber-400">Unverified Hypotheses</div>
+                        <ul className="mt-1 list-disc pl-4 text-amber-300">
+                          {inc.rca_summary.unverified_hypotheses?.map((h) => (
+                            <li key={h}>{h}</li>
                           ))}
                         </ul>
                       </div>
