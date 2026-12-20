@@ -1,0 +1,3131 @@
+{
+  "version": "2.0.0",
+  "scenarios": [
+    {
+      "scenario_id": "SCN-INF-001",
+      "name": "Compute Worker Stall on Payment Service",
+      "description": "Simulates CPU scheduling starvation introducing handler latency in payment-service.",
+      "category": "infrastructure_compute",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "latency",
+          "default_intensity": 650.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "handler_stall_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 5000.0,
+          "default_value": 650.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "payment-service p95 latency > 600ms",
+        "parent trace wait in order-service"
+      ],
+      "expected_service_consequences": [
+        "Slow payment authorization responses",
+        "Upstream gateway thread tie-up"
+      ],
+      "expected_business_consequences": [
+        "Delayed Order-to-Cash checkout completion"
+      ],
+      "ground_truth_root_cause": "CPU throttling stalling request execution threads inside payment-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-INF-002",
+      "name": "Worker Thread Pool Exhaustion on Order Service",
+      "description": "Exhausts bounded request concurrency pool inside order-service causing queue starvation.",
+      "category": "infrastructure_compute",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "order-service",
+        "api-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "order-service",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 900.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "pool_wait_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 5000.0,
+          "default_value": 900.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "order-service p95 spike >= 900ms",
+        "thread wait attributes on order spans"
+      ],
+      "expected_service_consequences": [
+        "Queued ingress HTTP requests on order-service"
+      ],
+      "expected_business_consequences": [
+        "Order ingestion backlog across customer checkout"
+      ],
+      "ground_truth_root_cause": "Worker pool exhaustion inside order-service blocking incoming checkout traffic",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-INF-003",
+      "name": "Container OOMKill Restart Loop on Manufacturing Service",
+      "description": "Repeated container termination with exit code 137 during production batch aggregation.",
+      "category": "infrastructure_compute",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "manufacturing-service"
+      ],
+      "applicable_processes": [
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Repeated startup spans followed by abrupt trace gaps"
+      ],
+      "expected_service_consequences": [
+        "Lost in-flight batch state updates"
+      ],
+      "expected_business_consequences": [
+        "Production schedule reporting interruption"
+      ],
+      "ground_truth_root_cause": "Unbounded batch frame buffering exceeding container cgroup memory limit",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-INF-004",
+      "name": "Ephemeral Disk Exhaustion on Finance Service",
+      "description": "Local temporary storage fills during period close export, failing temporary journal writes.",
+      "category": "infrastructure_compute",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Disk write I/O errors in structured application logs"
+      ],
+      "expected_service_consequences": [
+        "Journal export endpoint HTTP 500 spikes"
+      ],
+      "expected_business_consequences": [
+        "Delayed month-end close report generation"
+      ],
+      "ground_truth_root_cause": "Unrotated export staging files exhausting container ephemeral disk",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-INF-005",
+      "name": "Node Inode Exhaustion on Warehouse Service",
+      "description": "Millions of small label files exhaust filesystem inodes despite free byte capacity.",
+      "category": "infrastructure_compute",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "warehouse-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "ENOSPC file creation exceptions in warehouse label service"
+      ],
+      "expected_service_consequences": [
+        "Failure writing shipping manifest temp files"
+      ],
+      "expected_business_consequences": [
+        "Stalled warehouse dispatch and packing labels"
+      ],
+      "ground_truth_root_cause": "Unpruned small shipping label spool artifacts exhausting filesystem inodes",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-NET-001",
+      "name": "Inter-Service RTT Spike to Payment Gateway",
+      "description": "Elevated network round-trip latency along order-to-payment HTTP calls.",
+      "category": "network_connectivity",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "latency",
+          "default_intensity": 750.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "network_rtt_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 6000.0,
+          "default_value": 750.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Elevated RPC latency without internal DB fault attribute"
+      ],
+      "expected_service_consequences": [
+        "Slow synchronous REST handshakes"
+      ],
+      "expected_business_consequences": [
+        "Checkout response time degradation"
+      ],
+      "ground_truth_root_cause": "Inter-service network latency degrading synchronous RPCs to payment-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-NET-002",
+      "name": "Downstream RPC Request Timeouts on Inventory Service",
+      "description": "Simulated socket timeout / packet blackhole in inventory-service causing caller abort.",
+      "category": "network_connectivity",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "inventory-service",
+        "order-service",
+        "manufacturing-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "inventory-service",
+          "fault_type": "request_timeout",
+          "default_intensity": 2200.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "timeout_ms",
+          "unit": "ms",
+          "min_value": 500.0,
+          "max_value": 8000.0,
+          "default_value": 2200.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Span durations exceeding 2000ms paired with HTTP 504/500 errors"
+      ],
+      "expected_service_consequences": [
+        "Failed stock reservation RPCs",
+        "Compensation triggers"
+      ],
+      "expected_business_consequences": [
+        "Blocked orders and material reservations"
+      ],
+      "ground_truth_root_cause": "Network timeout / socket stall on inventory-service RPC boundary",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-NET-003",
+      "name": "CoreDNS Name Resolution Failure Across Cluster",
+      "description": "Internal service DNS lookups return SERVFAIL causing systemic inter-service call failures.",
+      "category": "network_connectivity",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "api-gateway",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "DNS resolution timeout errors across multiple upstream callers"
+      ],
+      "expected_service_consequences": [
+        "Cascading connection failures across internal hostnames"
+      ],
+      "expected_business_consequences": [
+        "Complete Northstar storefront and API outage"
+      ],
+      "ground_truth_root_cause": "Cluster CoreDNS upstream forwarder saturation causing lookup SERVFAILs",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-NET-004",
+      "name": "Expired Internal TLS 1.3 Certificate on Integration Gateway",
+      "description": "mTLS handshake fails after certificate validity expiry between ERP bridge and integration-gateway.",
+      "category": "network_connectivity",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY",
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "SSL handshake verification failure alerts and zero delivered events"
+      ],
+      "expected_service_consequences": [
+        "Inbound webhook and internal event bridge rejection"
+      ],
+      "expected_business_consequences": [
+        "Frozen procurement and GL synchronization messages"
+      ],
+      "ground_truth_root_cause": "Expired X.509 leaf certificate on integration-gateway ingress listener",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-NET-005",
+      "name": "WAN Packet Loss on Regional Warehouse Link",
+      "description": "3-5% packet loss on distribution center MPLS circuit causes TCP retransmissions.",
+      "category": "network_connectivity",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "warehouse-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Long-tail p99 latency jitter without uniform mean shift"
+      ],
+      "expected_service_consequences": [
+        "Intermittent scanner sync timeouts"
+      ],
+      "expected_business_consequences": [
+        "Slower parcel dispatch throughput"
+      ],
+      "ground_truth_root_cause": "Physical WAN packet drop causing TCP backoff and scanner retries",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-001",
+      "name": "Payment Service HTTP 500 Unhandled Exception Burst",
+      "description": "Injects deterministic HTTP 500 application failures inside payment-service.",
+      "category": "application_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "http_5xx",
+          "default_intensity": 500.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "http_status",
+          "unit": "code",
+          "min_value": 500.0,
+          "max_value": 504.0,
+          "default_value": 500.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "payment-service error_rate >= 0.8",
+        "HTTP 500 error spans"
+      ],
+      "expected_service_consequences": [
+        "Failed payment authorization and order saga compensations"
+      ],
+      "expected_business_consequences": [
+        "Lost checkout conversions and revenue halt"
+      ],
+      "ground_truth_root_cause": "Unhandled application exception returning HTTP 500 in payment-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-002",
+      "name": "Order Service Elevated Probabilistic Error Rate",
+      "description": "Partial 45% failure rate in order-service simulating intermittent serialization bug.",
+      "category": "application_failures",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "order-service",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "order-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.45,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "error_probability",
+          "unit": "ratio",
+          "min_value": 0.1,
+          "max_value": 1.0,
+          "default_value": 0.45
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "order-service HTTP error rate spiking to ~45%"
+      ],
+      "expected_service_consequences": [
+        "Intermittent order creation failures"
+      ],
+      "expected_business_consequences": [
+        "Partial order throughput loss and customer retries"
+      ],
+      "ground_truth_root_cause": "Probabilistic application failure inside order-service request path",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-003",
+      "name": "API Gateway Complete 503 Service Unavailability",
+      "description": "Forces HTTP 503 responses at api-gateway entry point blocking portal traffic.",
+      "category": "application_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "api-gateway",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "api-gateway",
+          "fault_type": "service_unavailable",
+          "default_intensity": 503.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "status_code",
+          "unit": "code",
+          "min_value": 503.0,
+          "max_value": 503.0,
+          "default_value": 503.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "100% HTTP 503 spans at api-gateway edge"
+      ],
+      "expected_service_consequences": [
+        "All external API requests rejected at ingress"
+      ],
+      "expected_business_consequences": [
+        "Enterprise portal and B2B order intake downtime"
+      ],
+      "ground_truth_root_cause": "Ingress API gateway circuit open / HTTP 503 service unavailability",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-004",
+      "name": "Cache Stampede on Customer Portal Product Catalog",
+      "description": "Synchronized TTL expiry sends full read amplification burst to backend database.",
+      "category": "application_failures",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "customer-portal",
+        "inventory-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Synchronized traffic surge into inventory lookup at top of minute"
+      ],
+      "expected_service_consequences": [
+        "Sudden read amplification and response slowdowns"
+      ],
+      "expected_business_consequences": [
+        "Slow storefront product availability checks"
+      ],
+      "ground_truth_root_cause": "Missing cache jitter/singleflight causing synchronized TTL miss storm",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-005",
+      "name": "Application Deadlock in Session Middleware",
+      "description": "In-process mutex inversion freezes worker coroutines until container restart.",
+      "category": "application_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Drop to zero throughput with active open connections"
+      ],
+      "expected_service_consequences": [
+        "Zero response completions across locked endpoints"
+      ],
+      "expected_business_consequences": [
+        "Portal login and cart freeze"
+      ],
+      "ground_truth_root_cause": "Nested non-reentrant lock acquisition order bug in middleware",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-APP-006",
+      "name": "Circuit Breaker Flapping Between Order and Warehouse",
+      "description": "Half-open probes oscillate between open/closed state due to aggressive threshold.",
+      "category": "application_failures",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "order-service",
+        "warehouse-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Sawtooth error rate spikes every 30 seconds"
+      ],
+      "expected_service_consequences": [
+        "Unstable fulfilment dispatch latency"
+      ],
+      "expected_business_consequences": [
+        "Delayed shipment confirmation notices"
+      ],
+      "ground_truth_root_cause": "Miscalibrated circuit-breaker half-open recovery threshold",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "PAYMENT_DATABASE_DEGRADATION",
+      "name": "Payment Database Slow-Query Degradation",
+      "description": "Injects explicit DB operation delay in payment-service mimicking missing index / lock contention.",
+      "category": "database_degradation",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 550.0,
+          "ttl_seconds": 180
+        }
+      ],
+      "parameters": [
+        {
+          "name": "db_delay_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 5000.0,
+          "default_value": 550.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "payment-service p95 latency > 500ms",
+        "db.fault_delay_ms span attributes"
+      ],
+      "expected_service_consequences": [
+        "Slow payment authorization & capture DB queries",
+        "Upstream order-service span stalls"
+      ],
+      "expected_business_consequences": [
+        "Order-to-Cash stalls at Payment Authorization stage"
+      ],
+      "ground_truth_root_cause": "Database query execution delay inside payment-service persistence layer",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DB-002",
+      "name": "Order Database Connection Pool Exhaustion",
+      "description": "Pool semaphore exhaustion stalls concurrent order persistence operations.",
+      "category": "database_degradation",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "order-service",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "order-service",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 1100.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "pool_wait_ms",
+          "unit": "ms",
+          "min_value": 150.0,
+          "max_value": 5000.0,
+          "default_value": 1100.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "order-service high tail latency with pool wait attributes"
+      ],
+      "expected_service_consequences": [
+        "Connection checkout queuing on order DB pool"
+      ],
+      "expected_business_consequences": [
+        "Order checkout slowdowns and abandonment risk"
+      ],
+      "ground_truth_root_cause": "Database connection pool starvation in order-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DB-003",
+      "name": "Inventory Ledger Slow-Query Contention",
+      "description": "Slow row-level reservations in inventory-service SQL store affecting O2C and Manufacturing.",
+      "category": "database_degradation",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "inventory-service",
+        "order-service",
+        "manufacturing-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "inventory-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 600.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "db_delay_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 5000.0,
+          "default_value": 600.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "inventory-service db.fault_delay_ms attributes and high p95"
+      ],
+      "expected_service_consequences": [
+        "Contended stock reservation commits across concurrent workflows"
+      ],
+      "expected_business_consequences": [
+        "Slow Order-to-Cash validation and delayed manufacturing raw material checks"
+      ],
+      "ground_truth_root_cause": "Slow database query / lock contention inside inventory-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DB-004",
+      "name": "Missing Composite Index Sequential Scan on GL Journal Table",
+      "description": "Full table scan during period close balance aggregation causes sustained DB I/O wait.",
+      "category": "database_degradation",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Linear latency growth proportional to row count on GL queries"
+      ],
+      "expected_service_consequences": [
+        "Finance reconciliation endpoints timing out under load"
+      ],
+      "expected_business_consequences": [
+        "Delayed Record-to-Report financial close"
+      ],
+      "ground_truth_root_cause": "Missing (organization_id, period_code, posted_at) index on journal_entries",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DB-005",
+      "name": "Read Replica Replication Lag Stale Stock Reads",
+      "description": "Asynchronous WAL replay lag causes analytics and inventory readers to serve stale balances.",
+      "category": "database_degradation",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "analytics-service",
+        "inventory-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Divergent read counts between analytics dashboard and live ledger"
+      ],
+      "expected_service_consequences": [
+        "Stale stock availability indicators"
+      ],
+      "expected_business_consequences": [
+        "False out-of-stock reports or delayed production visibility"
+      ],
+      "ground_truth_root_cause": "High write burst saturating WAL receiver replay worker on read replica",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DB-006",
+      "name": "PostgreSQL Deadlock Cycle on Multi-Line Purchase Order Update",
+      "description": "Opposite row lock ordering between goods receipt and invoice match triggers SQLSTATE 40P01.",
+      "category": "database_degradation",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "procurement-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Transaction aborted deadlock SQL errors in procurement logs"
+      ],
+      "expected_service_consequences": [
+        "Transient three-way match failures requiring manual retry"
+      ],
+      "expected_business_consequences": [
+        "Delayed vendor AP posting"
+      ],
+      "ground_truth_root_cause": "Inconsistent lock acquisition order across procurement ledger rows",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-MSG-001",
+      "name": "Integration Gateway Delivery Failure & DLQ Surge",
+      "description": "Simulates failing integration event dispatch forcing retries and dead-letter queue accumulation.",
+      "category": "messaging_integrations",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "integration-gateway",
+        "notification-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "integration-gateway",
+          "fault_type": "integration_delivery_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "integration-gateway error spans",
+        "DLQ/FAILED message count surge"
+      ],
+      "expected_service_consequences": [
+        "Outbox relay accumulation and blocked cross-system event propagation"
+      ],
+      "expected_business_consequences": [
+        "Missing downstream finance and procurement sync messages"
+      ],
+      "ground_truth_root_cause": "Message broker / webhook relay failure in integration-gateway",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-MSG-002",
+      "name": "Notification Outbox Relay Timeout Degradation",
+      "description": "Downstream SMTP/webhook provider stalls notification-service relay workers.",
+      "category": "messaging_integrations",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "notification-service",
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "notification-service",
+          "fault_type": "request_timeout",
+          "default_intensity": 1800.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "timeout_ms",
+          "unit": "ms",
+          "min_value": 500.0,
+          "max_value": 8000.0,
+          "default_value": 1800.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "notification-service high duration and timeout error spans"
+      ],
+      "expected_service_consequences": [
+        "Notification delivery backlog"
+      ],
+      "expected_business_consequences": [
+        "Delayed customer order confirmation and shipment notices"
+      ],
+      "ground_truth_root_cause": "Outbound delivery endpoint timeout in notification-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-MSG-003",
+      "name": "Poison Message Deserialization Loop on Broker",
+      "description": "Malformed JSON schema in event header repeatedly crashes consumer and triggers infinite redelivery.",
+      "category": "messaging_integrations",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "integration-gateway",
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "High retry_count increment on single message_id without progress"
+      ],
+      "expected_service_consequences": [
+        "Partition consumer lag stalls subsequent valid procurement events"
+      ],
+      "expected_business_consequences": [
+        "Delayed purchase order approvals"
+      ],
+      "ground_truth_root_cause": "Missing DLQ poison-pill threshold after schema validation error",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-MSG-004",
+      "name": "Duplicate Event Emission Breaking Non-Idempotent Webhook",
+      "description": "Outbox relay publishes duplicate event envelopes after partial ack timeout.",
+      "category": "messaging_integrations",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Duplicate business_key messages logged within milliseconds"
+      ],
+      "expected_service_consequences": [
+        "Duplicate invocation errors on legacy downstream listener"
+      ],
+      "expected_business_consequences": [
+        "Risk of duplicated vendor dispatch notifications"
+      ],
+      "ground_truth_root_cause": "At-least-once broker retry colliding with missing idempotency key check",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-MSG-005",
+      "name": "Dead-Letter Queue Storage Saturation Alert",
+      "description": "Accumulated unacknowledged DLQ messages exceed alert retention capacity.",
+      "category": "messaging_integrations",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Sustained DLQ depth metric above critical baseline"
+      ],
+      "expected_service_consequences": [
+        "Silent loss of unmonitored integration replay windows"
+      ],
+      "expected_business_consequences": [
+        "Incomplete enterprise transaction audit reconciliation"
+      ],
+      "ground_truth_root_cause": "Unattended webhook authentication failures accumulating in DLQ",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DAT-001",
+      "name": "Analytics & Reporting Engine Query Timeout",
+      "description": "Simulates analytical aggregation query timeouts in analytics-service.",
+      "category": "data_engineering",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "analytics-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "analytics-service",
+          "fault_type": "request_timeout",
+          "default_intensity": 2400.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "query_timeout_ms",
+          "unit": "ms",
+          "min_value": 500.0,
+          "max_value": 8000.0,
+          "default_value": 2400.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "analytics-service spans > 2000ms with error status"
+      ],
+      "expected_service_consequences": [
+        "Failed operational KPI rollup API calls"
+      ],
+      "expected_business_consequences": [
+        "Delayed executive reporting and SLA compliance calculation"
+      ],
+      "ground_truth_root_cause": "Analytical aggregation timeout inside analytics-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DAT-002",
+      "name": "Nightly GL Reconciliation ETL Pipeline Failure",
+      "description": "Null division / malformed currency row aborts nightly warehouse transformation DAG.",
+      "category": "data_engineering",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "analytics-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Scheduled ETL job FAILED exit status"
+      ],
+      "expected_service_consequences": [
+        "Stale downstream financial mart tables"
+      ],
+      "expected_business_consequences": [
+        "Blocked morning treasury cash position sign-off"
+      ],
+      "ground_truth_root_cause": "Unexpected NULL exchange_rate value in upstream ERP extract",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DAT-003",
+      "name": "Upstream CDC Schema Drift Breaking Warehouse Load",
+      "description": "Upstream service renames order column without Avro schema evolution compatibility check.",
+      "category": "data_engineering",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "analytics-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Schema mismatch exceptions during CDC micro-batch sink"
+      ],
+      "expected_service_consequences": [
+        "Halted operational warehouse ingestion"
+      ],
+      "expected_business_consequences": [
+        "Missing recent order metrics in BI exports"
+      ],
+      "ground_truth_root_cause": "Incompatible schema column rename emitted to telemetry warehouse pipeline",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DAT-004",
+      "name": "Duplicate ETL Partition Load Double-Counting Revenue",
+      "description": "Un-deduplicated backfill job re-inserts previous day settlement totals.",
+      "category": "data_engineering",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "analytics-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Sudden 2x anomaly in aggregated invoice revenue KPI"
+      ],
+      "expected_service_consequences": [
+        "Corrupted executive analytics table totals"
+      ],
+      "expected_business_consequences": [
+        "Inaccurate daily revenue summary until truncated/reloaded"
+      ],
+      "ground_truth_root_cause": "Non-idempotent INSERT append in partition reload task",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DAT-005",
+      "name": "Data Quality Validation Threshold Breach on Inventory Mart",
+      "description": "Negative on-hand quantity anomalies exceed automated data quality gate.",
+      "category": "data_engineering",
+      "severity": "low",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "analytics-service",
+        "inventory-service"
+      ],
+      "applicable_processes": [
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Data quality assertion failure log event"
+      ],
+      "expected_service_consequences": [
+        "Automated halt of downstream material demand forecast"
+      ],
+      "expected_business_consequences": [
+        "Manual verification required before MRP run"
+      ],
+      "ground_truth_root_cause": "Race condition in asynchronous inventory adjustment extract",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-JOB-001",
+      "name": "Scheduled Job Processor Latency Hang",
+      "description": "Simulates severely delayed batch execution trigger inside job-scheduler.",
+      "category": "scheduled_jobs",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "job-scheduler",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT",
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "job-scheduler",
+          "fault_type": "latency",
+          "default_intensity": 1600.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "job_delay_ms",
+          "unit": "ms",
+          "min_value": 300.0,
+          "max_value": 8000.0,
+          "default_value": 1600.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "job-scheduler span p95 > 1500ms",
+        "abnormally slow ScheduledJobRun durations"
+      ],
+      "expected_service_consequences": [
+        "Batch queue drift and overdue scheduled triggers"
+      ],
+      "expected_business_consequences": [
+        "Delayed nightly reconciliation and MRP schedule computation"
+      ],
+      "ground_truth_root_cause": "Thread/IO stall delaying batch execution inside job-scheduler",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-JOB-002",
+      "name": "Scheduled Job Processor Batch Trigger Failure",
+      "description": "Injects HTTP 500 error failures when triggering downstream automated enterprise batch jobs.",
+      "category": "scheduled_jobs",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "job-scheduler",
+        "manufacturing-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "PLAN_TO_PRODUCE",
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "job-scheduler",
+          "fault_type": "http_5xx",
+          "default_intensity": 500.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "http_status",
+          "unit": "code",
+          "min_value": 500.0,
+          "max_value": 504.0,
+          "default_value": 500.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "job-scheduler 5xx spike",
+        "FAILED job runs with retry increment"
+      ],
+      "expected_service_consequences": [
+        "Failed periodic production and accounting batch dispatches"
+      ],
+      "expected_business_consequences": [
+        "Unposted journals and skipped production order releases"
+      ],
+      "ground_truth_root_cause": "Unhandled HTTP 500 failure inside job-scheduler dispatcher",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-JOB-003",
+      "name": "Missed Midnight Order-Reconciliation Cron Schedule",
+      "description": "Clock drift / leader election pause skips scheduled 00:00 UTC reconciliation trigger.",
+      "category": "scheduled_jobs",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "job-scheduler",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Absence of expected ScheduledJobRun start event past cron window"
+      ],
+      "expected_service_consequences": [
+        "Unreconciled daily order payments"
+      ],
+      "expected_business_consequences": [
+        "Manual finance intervention required before bank close"
+      ],
+      "ground_truth_root_cause": "Scheduler lock lease expiration coinciding with cron tick boundary",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-JOB-004",
+      "name": "Overlapping Hourly Inventory Sync Execution",
+      "description": "Long-running sync overlaps next hourly trigger without distributed mutex.",
+      "category": "scheduled_jobs",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "job-scheduler",
+        "inventory-service"
+      ],
+      "applicable_processes": [
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Two concurrent RUNNING job instances with identical job_code"
+      ],
+      "expected_service_consequences": [
+        "Redundant DB load and optimistic lock conflicts"
+      ],
+      "expected_business_consequences": [
+        "Transient stock allocation inaccuracies"
+      ],
+      "ground_truth_root_cause": "Missing single-flight distributed cron lock on INVENTORY_SYNC job",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-JOB-005",
+      "name": "Infinite Retry Loop on Downstream Batch Dependency",
+      "description": "Unbounded immediate retry policy hammers failing endpoint cleanly without backoff.",
+      "category": "scheduled_jobs",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "job-scheduler",
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Tight retry loop every 1s increasing error span rate"
+      ],
+      "expected_service_consequences": [
+        "Amplified load on procurement service"
+      ],
+      "expected_business_consequences": [
+        "Delayed purchase requisition sweep"
+      ],
+      "ground_truth_root_cause": "Missing max_retries and exponential backoff configuration on job worker",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DEP-001",
+      "name": "Defective Release Regression on Payment Service",
+      "description": "Simulates a faulty release introducing 50% failure rate post-deployment on payment-service.",
+      "category": "deployment_configuration",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.5,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "regression_error_rate",
+          "unit": "ratio",
+          "min_value": 0.1,
+          "max_value": 1.0,
+          "default_value": 0.5
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Post-change spike in error_rate correlated temporally with recent deployment"
+      ],
+      "expected_service_consequences": [
+        "Failing checkout authorizations immediately after release timestamp"
+      ],
+      "expected_business_consequences": [
+        "Customer checkout disruption requiring rollback"
+      ],
+      "ground_truth_root_cause": "Defective application code change in payment-service authorization handler",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DEP-002",
+      "name": "Configuration Regression Latency in Order Validation",
+      "description": "Simulates misconfigured synchronous timeout/validation flag degrading order-service latency.",
+      "category": "deployment_configuration",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "order-service",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "order-service",
+          "fault_type": "latency",
+          "default_intensity": 800.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "config_overhead_ms",
+          "unit": "ms",
+          "min_value": 150.0,
+          "max_value": 5000.0,
+          "default_value": 800.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Sudden baseline latency step-change on order-service"
+      ],
+      "expected_service_consequences": [
+        "Slower synchronous validation loop"
+      ],
+      "expected_business_consequences": [
+        "Elevated checkout wait times across Order-to-Cash"
+      ],
+      "ground_truth_root_cause": "Configuration flag regression causing redundant validation calls in order-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DEP-003",
+      "name": "Canary Deployment Memory Leak on API Gateway",
+      "description": "Canary pod subset shows monotonic RSS heap growth over 20 minutes after deploy.",
+      "category": "deployment_configuration",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "api-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Rising GC pause duration on canary instances"
+      ],
+      "expected_service_consequences": [
+        "Eventual 502/503 responses from canary pods"
+      ],
+      "expected_business_consequences": [
+        "Partial traffic errors prior to canary abort"
+      ],
+      "ground_truth_root_cause": "Unclosed HTTP response body buffer in canary middleware build",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DEP-004",
+      "name": "Configuration Drift Between Regional Order Clusters",
+      "description": "Manual hotfix parameter omitted in secondary environment causes inconsistent tax rounding.",
+      "category": "deployment_configuration",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "order-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Variance warnings in multi-region tax reconciliation logs"
+      ],
+      "expected_service_consequences": [
+        "Silent discrepancy between quoted and invoiced totals"
+      ],
+      "expected_business_consequences": [
+        "Audit exception flags in Record-to-Report"
+      ],
+      "ground_truth_root_cause": "Out-of-band config edit bypassing GitOps declarative sync",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-DEP-005",
+      "name": "Failed Schema Migration Rollback Lock",
+      "description": "Aborted DDL lock leaves constraint incompatible with previous application binary.",
+      "category": "deployment_configuration",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Database schema error SQLSTATE 42703 across rolled-back app version"
+      ],
+      "expected_service_consequences": [
+        "Service unable to write journal entries post-rollback"
+      ],
+      "expected_business_consequences": [
+        "Extended finance posting outage"
+      ],
+      "ground_truth_root_cause": "Non-backward-compatible column drop without expand-contract migration pattern",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-SEC-001",
+      "name": "Service-Account Token Validation / Gateway Unavailable",
+      "description": "Simulates auth dependency outage returning HTTP 503 on api-gateway boundary.",
+      "category": "identity_security",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "api-gateway",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "api-gateway",
+          "fault_type": "service_unavailable",
+          "default_intensity": 503.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "status_code",
+          "unit": "code",
+          "min_value": 503.0,
+          "max_value": 503.0,
+          "default_value": 503.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Instantaneous 503 spike across all authenticated gateway ingress routes"
+      ],
+      "expected_service_consequences": [
+        "Zero authenticated traffic admitted past ingress"
+      ],
+      "expected_business_consequences": [
+        "Enterprise portal and API access lockdown"
+      ],
+      "ground_truth_root_cause": "Auth / ingress validation outage at api-gateway",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-SEC-002",
+      "name": "Expired Service-Account JWT Signing Key",
+      "description": "Rotated OIDC JWKS key missing from cache causes 401 rejections between microservices.",
+      "category": "identity_security",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "order-service",
+        "payment-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Burst of HTTP 401 Unauthorized spans after key rotation timestamp"
+      ],
+      "expected_service_consequences": [
+        "Inter-service calls rejected despite healthy compute/DB"
+      ],
+      "expected_business_consequences": [
+        "Total Order-to-Cash interruption"
+      ],
+      "ground_truth_root_cause": "JWKS public key cache TTL longer than signing key overlap window",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-SEC-003",
+      "name": "Broken Service Permission Scope on Procurement Connector",
+      "description": "Least-privilege policy update inadvertently revokes write scope on vendor PO endpoint.",
+      "category": "identity_security",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "HTTP 403 Forbidden error spike + PERMISSION_DENIED audit records"
+      ],
+      "expected_service_consequences": [
+        "Blocked supplier purchase order dispatches"
+      ],
+      "expected_business_consequences": [
+        "Frozen raw-material procurement workflow"
+      ],
+      "ground_truth_root_cause": "Over-narrowed RBAC role permission assignment during security hardening",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-SEC-004",
+      "name": "Credential Stuffing Spike Triggering Account Lockouts",
+      "description": "Repeated LOGIN_FAILED audit bursts lock synthetic operator accounts.",
+      "category": "identity_security",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "customer-portal",
+        "api-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "High frequency LOGIN_FAILED audit events followed by 423/401 bursts"
+      ],
+      "expected_service_consequences": [
+        "Elevated auth verification CPU overhead"
+      ],
+      "expected_business_consequences": [
+        "Legitimate customers temporarily locked from portal sign-in"
+      ],
+      "ground_truth_root_cause": "Automated invalid credential flood without adaptive rate limiting",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-SEC-005",
+      "name": "Incomplete Security Audit Trail Persistence Warning",
+      "description": "Permission modification fails compliance audit append check.",
+      "category": "identity_security",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "api-gateway",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Audit log flush failure alerts"
+      ],
+      "expected_service_consequences": [
+        "Blocked state-changing operations per fail-closed compliance rule"
+      ],
+      "expected_business_consequences": [
+        "Temporarily halted financial approvals"
+      ],
+      "ground_truth_root_cause": "Audit repository write lock contention",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-001",
+      "name": "Order-to-Cash Inventory Reservation Breakdown",
+      "description": "Forces stock reservation failure inside inventory-service interrupting O2C orders.",
+      "category": "business_process_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "inventory-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "inventory-service",
+          "fault_type": "inventory_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "inventory-service error spans",
+        "FAILED/COMPENSATED ProcessTransactions"
+      ],
+      "expected_service_consequences": [
+        "Orders abort at Inventory Reservation stage before payment capture"
+      ],
+      "expected_business_consequences": [
+        "Zero order fulfilment progression despite healthy payment service"
+      ],
+      "ground_truth_root_cause": "Inventory reservation business-rule failure inside inventory-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-002",
+      "name": "Order-to-Cash Payment Authorization & Capture Breakdown",
+      "description": "Triggers deterministic payment business failures forcing order saga inventory compensation.",
+      "category": "business_process_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service",
+        "inventory-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "payment_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "payment-service error spans",
+        "Order transactions in COMPENSATED state"
+      ],
+      "expected_service_consequences": [
+        "Automatic saga compensation releasing reserved inventory"
+      ],
+      "expected_business_consequences": [
+        "Revenue loss with intact stock consistency"
+      ],
+      "ground_truth_root_cause": "Payment authorization business logic failure in payment-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-003",
+      "name": "Warehouse Pick-Pack Fulfilment Bottleneck",
+      "description": "Introduces sustained fulfilment execution delay inside warehouse-service.",
+      "category": "business_process_failures",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "warehouse-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "warehouse_delay",
+          "default_intensity": 950.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "warehouse_delay_ms",
+          "unit": "ms",
+          "min_value": 200.0,
+          "max_value": 8000.0,
+          "default_value": 950.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "warehouse-service p95 >= 900ms",
+        "slow Warehouse Fulfilment process stage durations"
+      ],
+      "expected_service_consequences": [
+        "Order fulfilment pipeline queue expansion"
+      ],
+      "expected_business_consequences": [
+        "Delayed outbound shipments and SLA misses"
+      ],
+      "ground_truth_root_cause": "Warehouse fulfilment execution bottleneck inside warehouse-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-004",
+      "name": "Finance Ledger Journal Posting Failure",
+      "description": "Triggers accounting posting failures inside finance-service interrupting invoicing & GL close.",
+      "category": "business_process_failures",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "finance-service",
+        "order-service",
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "RECORD_TO_REPORT",
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "finance-service",
+          "fault_type": "finance_posting_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "finance-service HTTP error spike",
+        "failed accounting stage events"
+      ],
+      "expected_service_consequences": [
+        "Orders invoiced or goods received cannot post balanced GL entries"
+      ],
+      "expected_business_consequences": [
+        "Unposted ledger journals blocking Record-to-Report close"
+      ],
+      "ground_truth_root_cause": "Accounting journal posting failure inside finance-service",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-005",
+      "name": "Procure-to-Pay Three-Way Match Quantity Variance Block",
+      "description": "Repeated partial supplier deliveries trigger invoice hold queue accumulation.",
+      "category": "business_process_failures",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "procurement-service",
+        "finance-service",
+        "warehouse-service"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "High count of P2P transactions halted at three-way match exception stage"
+      ],
+      "expected_service_consequences": [
+        "AP hold queue growth"
+      ],
+      "expected_business_consequences": [
+        "Delayed supplier invoice settlements and risk of late payment fees"
+      ],
+      "ground_truth_root_cause": "Short-shipped ASN quantities exceeding configured 2% match tolerance",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-BIZ-006",
+      "name": "Plan-to-Produce Bill-of-Materials Component Shortage",
+      "description": "Insufficient raw-material stock halts manufacturing batch initiation at BOM reservation step.",
+      "category": "business_process_failures",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "manufacturing-service",
+        "inventory-service",
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Production order transitions stopping at MATERIAL_SHORTAGE state"
+      ],
+      "expected_service_consequences": [
+        "Idle factory production batch capacity"
+      ],
+      "expected_business_consequences": [
+        "Missed finished-goods replenishment for Commerce orders"
+      ],
+      "ground_truth_root_cause": "Unreplenished raw material SKU buffer stock",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-3PT-001",
+      "name": "External Acquirer Gateway Outage Impacting Payment Service",
+      "description": "Simulates upstream payment-processor outage failing payment capture attempts.",
+      "category": "third_party_dependencies",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "payment_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "acquirer_failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "100% payment errors on authorize/capture spans"
+      ],
+      "expected_service_consequences": [
+        "Payment service circuit trips & inventory compensation fires"
+      ],
+      "expected_business_consequences": [
+        "All customer card settlements paused until external acquirer recovers"
+      ],
+      "ground_truth_root_cause": "Third-party payment processor outage failing payment-service captures",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-3PT-002",
+      "name": "External Logistics Carrier Rate Limiting (HTTP 429)",
+      "description": "Parcel carrier tracking webhook throttles Northstar shipment label creation requests.",
+      "category": "third_party_dependencies",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "warehouse-service",
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "HTTP 429 Too Many Requests responses from external carrier API"
+      ],
+      "expected_service_consequences": [
+        "Outbound webhook retry backlog"
+      ],
+      "expected_business_consequences": [
+        "Delayed tracking number propagation to customer portal"
+      ],
+      "ground_truth_root_cause": "Bulk dispatch script bursting past third-party carrier rate quota",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-3PT-003",
+      "name": "Supplier EDI Portal Outage During Raw-Material Restock",
+      "description": "Primary raw-material vendor API returns 503 during automated PO transmission.",
+      "category": "third_party_dependencies",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "procurement-service",
+        "integration-gateway"
+      ],
+      "applicable_processes": [
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "External supplier connector timeout & DLQ events"
+      ],
+      "expected_service_consequences": [
+        "Stalled automated purchase order confirmations"
+      ],
+      "expected_business_consequences": [
+        "Increased risk of manufacturing stockout"
+      ],
+      "ground_truth_root_cause": "Upstream supplier EDI maintenance window overrun",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-3PT-004",
+      "name": "External Tax Engine SaaS Regional Latency",
+      "description": "Third-party tax calculation call adds 900ms to every invoice calculation.",
+      "category": "third_party_dependencies",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "finance-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Elevated duration specifically on tax lookup client span"
+      ],
+      "expected_service_consequences": [
+        "Slower order pricing and invoice generation"
+      ],
+      "expected_business_consequences": [
+        "Degraded B2B API responsiveness"
+      ],
+      "ground_truth_root_cause": "Multi-tenant cloud tax engine regional degradation",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-3PT-005",
+      "name": "Third-Party Notification SMS Provider Quota Exhausted",
+      "description": "Monthly SMS notification allocation reached, rejecting alert dispatch.",
+      "category": "third_party_dependencies",
+      "severity": "low",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "notification-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "402/429 quota error codes in notification logs"
+      ],
+      "expected_service_consequences": [
+        "Silent fallback to email alerts"
+      ],
+      "expected_business_consequences": [
+        "Delayed SMS delivery notices for VIP shipments"
+      ],
+      "ground_truth_root_cause": "Unmonitored monthly third-party SMS API credit cap exhausted",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-EUX-001",
+      "name": "Customer Portal Checkout Slowdown & Traffic Saturation",
+      "description": "Simulates heavy checkout latency at customer-portal ingress harming user experience.",
+      "category": "end_user_experience",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "customer-portal",
+        "api-gateway",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "customer-portal",
+          "fault_type": "latency",
+          "default_intensity": 900.0,
+          "ttl_seconds": 120
+        }
+      ],
+      "parameters": [
+        {
+          "name": "portal_latency_ms",
+          "unit": "ms",
+          "min_value": 150.0,
+          "max_value": 6000.0,
+          "default_value": 900.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "customer-portal p95 > 850ms with normal backend downstream spans"
+      ],
+      "expected_service_consequences": [
+        "Slow storefront page/API responses"
+      ],
+      "expected_business_consequences": [
+        "Elevated cart abandonment and conversion drop"
+      ],
+      "ground_truth_root_cause": "Ingress rendering/capacity latency inside customer-portal",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-EUX-002",
+      "name": "Flash Sale Traffic Surge Beyond HPA Pod Max",
+      "description": "Sudden 8x concurrent checkout burst exhausts auto-scaling headroom.",
+      "category": "end_user_experience",
+      "severity": "critical",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "api-gateway",
+        "customer-portal",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Throughput surge > 5x baseline + queue depth spikes"
+      ],
+      "expected_service_consequences": [
+        "Rate limiting and elevated tail latency across tier-1 services"
+      ],
+      "expected_business_consequences": [
+        "Degraded peak-hour order intake"
+      ],
+      "ground_truth_root_cause": "Promotional traffic surge outpacing reactive scaling cool-down",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-EUX-003",
+      "name": "CDN Static Asset Stale Cache Invalidation",
+      "description": "Mismatch between CDN JS bundle hash and API contract breaks browser checkout UI.",
+      "category": "end_user_experience",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Increased client-side telemetry error beacons after frontend rollout"
+      ],
+      "expected_service_consequences": [
+        "Zero server-side 500s despite drop in portal checkout starts"
+      ],
+      "expected_business_consequences": [
+        "Silent user-facing checkout failure in specific edge POPs"
+      ],
+      "ground_truth_root_cause": "Stale CDN index.html referencing deleted hashed asset chunks",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-EUX-004",
+      "name": "Browser JavaScript Unhandled Promise Rejection Burst",
+      "description": "Null currency field in edge locale breaks client cart formatting.",
+      "category": "end_user_experience",
+      "severity": "medium",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Synthetic RUM error burst localized to European currency codes"
+      ],
+      "expected_service_consequences": [
+        "Drop in completed checkout submissions"
+      ],
+      "expected_business_consequences": [
+        "Lost EU orders until client hotfix deployed"
+      ],
+      "ground_truth_root_cause": "Missing fallback for null locale currency formatting in portal UI",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-EUX-005",
+      "name": "APAC Edge Synthetic Transaction Probe Degradation",
+      "description": "External synthetic checkout probes from Singapore exceed 3s SLA threshold.",
+      "category": "end_user_experience",
+      "severity": "high",
+      "compound": false,
+      "execution_status": "DOCUMENTED_ONLY",
+      "affected_services": [
+        "api-gateway",
+        "customer-portal"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [],
+      "parameters": [],
+      "prerequisites": [
+        "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
+      ],
+      "expected_telemetry_signatures": [
+        "Synthetic probe latency spike from APAC edge location"
+      ],
+      "expected_service_consequences": [
+        "Regional user slowness while US probes remain green"
+      ],
+      "expected_business_consequences": [
+        "Degraded distributor experience across APAC warehouses"
+      ],
+      "ground_truth_root_cause": "Suboptimal regional Anycast POP routing directing APAC traffic to US-East",
+      "recovery_conditions": [
+        "Infrastructure/provider health check green for >= 2 evaluation intervals"
+      ],
+      "evaluation_assertions": [
+        "Documented reference signature only; not locally executable in sandbox"
+      ]
+    },
+    {
+      "scenario_id": "SCN-CMP-001",
+      "name": "Compound: Payment DB Degradation + API Gateway Latency Surge",
+      "description": "Simultaneous DB operation delay in payment-service and ingress latency in api-gateway testing multi-candidate RCA ranking.",
+      "category": "database_degradation",
+      "severity": "critical",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "api-gateway",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 600.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "api-gateway",
+          "fault_type": "latency",
+          "default_intensity": 450.0,
+          "ttl_seconds": 150
+        }
+      ],
+      "parameters": [
+        {
+          "name": "db_delay_ms",
+          "unit": "ms",
+          "min_value": 100.0,
+          "max_value": 5000.0,
+          "default_value": 600.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Dual latency spikes across api-gateway and payment-service with db.fault_delay_ms evidence"
+      ],
+      "expected_service_consequences": [
+        "Additive end-to-end trace duration exceeding 1000ms"
+      ],
+      "expected_business_consequences": [
+        "Severe Order-to-Cash slowdown across checkout and authorization"
+      ],
+      "ground_truth_root_cause": "Compound fault: payment-service DB delay combined with api-gateway ingress latency",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-CMP-002",
+      "name": "Compound: Order Release Error Regression + Payment DB Latency",
+      "description": "Defective deployment error rate in order-service combined with slow payment DB amplification.",
+      "category": "deployment_configuration",
+      "severity": "critical",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "order-service",
+        "payment-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "order-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.35,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "payment-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 500.0,
+          "ttl_seconds": 150
+        }
+      ],
+      "parameters": [
+        {
+          "name": "error_rate",
+          "unit": "ratio",
+          "min_value": 0.1,
+          "max_value": 1.0,
+          "default_value": 0.35
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Simultaneous 5xx error spike on order-service and p95 latency on payment-service"
+      ],
+      "expected_service_consequences": [
+        "High retry/failure volume coupled with slow downstream DB commits"
+      ],
+      "expected_business_consequences": [
+        "Severe Order-to-Cash completion drop"
+      ],
+      "ground_truth_root_cause": "Compound fault: order-service release regression concurrent with payment DB latency",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-CMP-003",
+      "name": "Compound: Payment Outage + Integration Gateway DLQ Backlog",
+      "description": "Payment service unavailability compounded by integration-gateway message delivery failures.",
+      "category": "messaging_integrations",
+      "severity": "critical",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "payment-service",
+        "integration-gateway",
+        "order-service",
+        "finance-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "RECORD_TO_REPORT"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "payment-service",
+          "fault_type": "payment_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "integration-gateway",
+          "fault_type": "integration_delivery_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 150
+        }
+      ],
+      "parameters": [
+        {
+          "name": "failure_ratio",
+          "unit": "ratio",
+          "min_value": 0.2,
+          "max_value": 1.0,
+          "default_value": 1.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Failing payment spans paired with DLQ integration message buildup"
+      ],
+      "expected_service_consequences": [
+        "Order payment failures plus delayed event notifications to finance"
+      ],
+      "expected_business_consequences": [
+        "Compounded Order-to-Cash and Record-to-Report disruption"
+      ],
+      "ground_truth_root_cause": "Compound fault: payment-service capture failure concurrent with integration-gateway delivery failure",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-CMP-004",
+      "name": "Compound: Inventory Timeout + Warehouse Fulfilment Bottleneck",
+      "description": "Inventory timeouts coupled with slow warehouse pick-pack stalls.",
+      "category": "business_process_failures",
+      "severity": "critical",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "inventory-service",
+        "warehouse-service",
+        "order-service"
+      ],
+      "applicable_processes": [
+        "ORDER_TO_CASH",
+        "PLAN_TO_PRODUCE"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "inventory-service",
+          "fault_type": "request_timeout",
+          "default_intensity": 1800.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "warehouse_delay",
+          "default_intensity": 850.0,
+          "ttl_seconds": 150
+        }
+      ],
+      "parameters": [
+        {
+          "name": "timeout_ms",
+          "unit": "ms",
+          "min_value": 300.0,
+          "max_value": 8000.0,
+          "default_value": 1800.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "Timeouts on inventory reservations alongside slow warehouse operations"
+      ],
+      "expected_service_consequences": [
+        "Supply chain fulfilment deadlock and blocked stock updates"
+      ],
+      "expected_business_consequences": [
+        "Order fulfilment and production raw-material halt"
+      ],
+      "ground_truth_root_cause": "Compound fault: inventory-service timeouts concurrent with warehouse-service delay",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    },
+    {
+      "scenario_id": "SCN-CMP-005",
+      "name": "Compound: Finance Posting Breakdown + Scheduled Job Timeout",
+      "description": "Finance journal posting failures coinciding with slow job-scheduler period close.",
+      "category": "scheduled_jobs",
+      "severity": "critical",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
+      "affected_services": [
+        "finance-service",
+        "job-scheduler",
+        "procurement-service"
+      ],
+      "applicable_processes": [
+        "RECORD_TO_REPORT",
+        "PROCURE_TO_PAY"
+      ],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "finance-service",
+          "fault_type": "finance_posting_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "job-scheduler",
+          "fault_type": "latency",
+          "default_intensity": 1400.0,
+          "ttl_seconds": 150
+        }
+      ],
+      "parameters": [
+        {
+          "name": "job_delay_ms",
+          "unit": "ms",
+          "min_value": 300.0,
+          "max_value": 8000.0,
+          "default_value": 1400.0
+        }
+      ],
+      "prerequisites": [
+        "SIMULATOR_FAULT_INJECTION_ENABLED=true",
+        "target service running"
+      ],
+      "expected_telemetry_signatures": [
+        "finance-service posting error spans paired with slow job-scheduler batch spans"
+      ],
+      "expected_service_consequences": [
+        "Period close jobs stall and fail when committing GL entries"
+      ],
+      "expected_business_consequences": [
+        "Blocked Record-to-Report close and Procure-to-Pay AP posting"
+      ],
+      "ground_truth_root_cause": "Compound fault: finance posting failure concurrent with job-scheduler batch delay",
+      "recovery_conditions": [
+        "Active fault cleared via rollback/expiry",
+        "Two consecutive post-recovery windows return within baseline latency/error bounds"
+      ],
+      "evaluation_assertions": [
+        "Anomaly detected on primary degraded service",
+        "Top-1 or Top-3 RCA ranks injected target service",
+        "Observed impact attributes affected processes without ground-truth leakage"
+      ]
+    }
+  ]
+}
