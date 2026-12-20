@@ -673,6 +673,20 @@ def close_period(period_key: str, db: Session = Depends(get_db)) -> dict[str, An
         }
 
 
+@app.post("/ledger/periods/{period_key}/reopen")
+def reopen_period(period_key: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Reopen a CLOSED sandbox accounting period (e.g. after R2R close demo or reset)."""
+    period = db.get(SimAccountingPeriod, period_key)
+    if period is None:
+        period = SimAccountingPeriod(period_key=period_key, status="OPEN")
+        db.add(period)
+    else:
+        period.status = "OPEN"
+        period.closed_at = None
+    db.commit()
+    return {"period_key": period.period_key, "status": period.status}
+
+
 @app.get("/ledger/reports/{period_key}")
 def get_period_financial_report(period_key: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     period = db.get(SimAccountingPeriod, period_key)

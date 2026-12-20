@@ -382,3 +382,226 @@ class ScheduledJobRun(Base):
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class SimulationRun(Base):
+    """Persisted simulation control run and workload configuration."""
+
+    __tablename__ = "simulation_runs"
+    __table_args__ = (UniqueConstraint("organization_id", "run_key", name="uq_sim_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    process_code: Mapped[str] = mapped_column(String(60), nullable=False, default="ORDER_TO_CASH")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="RUNNING", index=True)
+    orders_per_minute: Mapped[float] = mapped_column(Float, nullable=False, default=12.0)
+    concurrency: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
+    random_seed: Mapped[int] = mapped_column(Integer, nullable=False, default=42)
+    min_amount: Mapped[float] = mapped_column(Float, nullable=False, default=120.0)
+    max_amount: Mapped[float] = mapped_column(Float, nullable=False, default=1800.0)
+    failure_probability: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    participating_services_json: Mapped[list[str]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    stats_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class FaultInjection(Base):
+    """Active and historical sandbox fault injections. Never read by analytics/RCA."""
+
+    __tablename__ = "fault_injections"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "fault_id", name="uq_fault_org_key"),
+        Index("ix_fault_active_target", "active", "target_service"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fault_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    experiment_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    target_service: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    fault_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    intensity: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    auto_rolled_back: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="operator@northstar.sim"
+    )
+
+
+class Incident(Base):
+    """Enterprise incident record with 9-state lifecycle."""
+
+    __tablename__ = "incidents"
+    __table_args__ = (UniqueConstraint("organization_id", "incident_key", name="uq_inc_org_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    incident_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="high", index=True)
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="P2", index=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="New", index=True)
+    affected_service: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    affected_services_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    affected_processes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    assigned_team: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    rca_summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    resolution_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class Alert(Base):
+    """Deduplicated operational alert linked to incidents."""
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "alert_key", name="uq_alert_org_key"),
+        Index("ix_alert_fingerprint_status", "fingerprint", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    alert_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    fingerprint: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    source_service: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="high")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="open", index=True)
+    metric_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    observed_value: Mapped[float] = mapped_column(Float, nullable=False)
+    threshold_value: Mapped[float] = mapped_column(Float, nullable=False)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    incident_id: Mapped[int | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IncidentComment(Base):
+    __tablename__ = "incident_comments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author: Mapped[str] = mapped_column(String(120), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class IncidentTimelineEvent(Base):
+    __tablename__ = "incident_timeline_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    actor: Mapped[str] = mapped_column(String(120), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    summary: Mapped[str] = mapped_column(String(300), nullable=False)
+    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class IncidentEvidence(Base):
+    __tablename__ = "incident_evidence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    source_service: Mapped[str] = mapped_column(String(100), nullable=False)
+    reference_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    summary: Mapped[str] = mapped_column(String(300), nullable=False)
+    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class EvaluationGroundTruth(Base):
+    """Isolated ground-truth record for post-experiment evaluation (ADR-005)."""
+
+    __tablename__ = "evaluation_ground_truth"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "experiment_id", name="uq_eval_org_exp"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    experiment_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    scenario_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    injected_service: Mapped[str] = mapped_column(String(100), nullable=False)
+    injected_fault_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    injected_params_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    baseline_metrics_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    incident_key: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="RUNNING")
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    fault_injected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    fault_removed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    evaluation_report_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

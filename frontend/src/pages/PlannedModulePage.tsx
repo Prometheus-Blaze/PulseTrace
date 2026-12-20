@@ -1,82 +1,71 @@
-import { useParams } from "react-router-dom";
-import { Panel } from "../components/ui";
+import { Panel, StatusBadge } from "../components/ui";
 
-const MODULE_INFO: Record<string, { title: string; phase: string; scope: string }> = {
-  observability: {
-    title: "Observability Explorer",
-    phase: "Phase 2",
-    scope: "Unified Prometheus metrics, Grafana Tempo trace waterfalls, and Grafana Loki structured logs via backend adapters.",
-  },
-  "scenario-lab": {
-    title: "Scenario Laboratory",
-    phase: "Phase 3",
-    scope: "60+ structured incident definitions, 20+ isolated fault injectors with auto-recovery, and ground-truth isolated benchmarking.",
-  },
-  alerts: {
-    title: "Alert Management Inbox",
-    phase: "Phase 4",
-    scope: "Deduplication, grouping, suppression, correlation, escalation, and alert-to-incident conversion.",
-  },
-  incidents: {
-    title: "Incident Management",
+const ROADMAP_ITEMS = [
+  {
+    module: "Problem Management",
     phase: "Phase 5",
-    scope: "9-state lifecycle (New → Closed), P1–P4 priorities, SLA/SLO deadlines, timelines, tasks, comments, and runbooks.",
+    scope:
+      "Recurring root-cause problem records, known errors, workarounds, and permanent corrective actions.",
   },
-  problems: {
-    title: "Problem Management",
+  {
+    module: "Change & Release Management",
     phase: "Phase 5",
-    scope: "Recurring root-cause problem records, known errors, workarounds, and corrective actions.",
+    scope:
+      "Change requests, risk assessments, approvals, rollback plans, and deployment hypothesis correlation.",
   },
-  changes: {
-    title: "Change & Release Management",
+  {
+    module: "Knowledge & Runbook Management",
     phase: "Phase 5",
-    scope: "Change requests, risk assessments, approvals, rollback plans, and deployment hypothesis correlation.",
+    scope:
+      "Versioned SOPs, prerequisites, risk classifications, expected outcomes, and approval requirements.",
   },
-  jobs: {
-    title: "Job & Automation Monitoring",
-    phase: "Phase 5",
-    scope: "Scheduled job baselines, missed/delayed/overlapping executions, and retry tracking.",
-  },
-  integrations: {
-    title: "Integration & Exception Monitoring",
-    phase: "Phase 5",
-    scope: "API integrations, webhooks, DLQs, duplicate detection, schema mismatches, and message tracing.",
-  },
-  runbooks: {
-    title: "Knowledge & Runbook Management",
-    phase: "Phase 5",
-    scope: "Versioned SOPs, prerequisites, risk classifications, expected outcomes, and approval requirements.",
-  },
-  analytics: {
-    title: "Analytics & Executive Reporting",
-    phase: "Phase 8",
-    scope: "Measured MTTD, MTTA, MTTR, SLA compliance, error budgets, change failure rates, and process disruption duration.",
-  },
-  pulseql: {
-    title: "PulseQL AI Investigation",
+  {
+    module: "PulseQL AI Investigation",
     phase: "Phase 7",
-    scope: "Closed typed investigation DSL (depth <= 5, allowlist, parameterised read-only execution) with evidence-first synthesis.",
+    scope:
+      "Closed typed investigation DSL (depth <= 5, allowlist, parameterised read-only execution) with evidence-first synthesis.",
   },
-};
+  {
+    module: "Executive Analytics & Reporting",
+    phase: "Phase 8",
+    scope:
+      "Measured MTTD, MTTA, MTTR, SLA compliance, error budgets, change failure rates, and process disruption duration.",
+  },
+  {
+    module: "Independent OTel Validation",
+    phase: "Phase 9",
+    scope: "External OpenTelemetry Demo ingestion and 60-scenario benchmark suite.",
+  },
+];
 
 export function PlannedModulePage() {
-  const { moduleKey } = useParams();
-  const info = MODULE_INFO[moduleKey ?? ""] ?? {
-    title: "Planned Module",
-    phase: "Roadmap",
-    scope: "This module is scheduled in a later milestone.",
-  };
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-semibold tracking-tight">{info.title}</h1>
-      <Panel title={`Scheduled for ${info.phase}`} subtitle="Intentionally unpopulated — no mock charts or fake controls">
-        <p className="text-xs leading-relaxed" style={{ color: "var(--pt-text-muted)" }}>
-          {info.scope}
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Platform Roadmap</h1>
+        <p className="mt-1 text-base" style={{ color: "var(--pt-text-muted)" }}>
+          Modules below are scheduled for upcoming engineering phases and are intentionally not represented as active features.
         </p>
-        <p className="mt-3 text-xs" style={{ color: "var(--pt-text-muted)" }}>
-          Track progress in <code className="font-mono">ROADMAP.md</code> and{" "}
-          <code className="font-mono">REQUIREMENTS.md</code>.
-        </p>
+      </div>
+
+      <Panel title="Scheduled Enterprise Modules" subtitle="Honest milestone status (Objective 8)">
+        <div className="space-y-3 text-base">
+          {ROADMAP_ITEMS.map((item) => (
+            <div
+              key={item.module}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4"
+              style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+            >
+              <div>
+                <div className="text-lg font-semibold">{item.module}</div>
+                <div className="mt-1 text-sm" style={{ color: "var(--pt-text-muted)" }}>
+                  {item.scope}
+                </div>
+              </div>
+              <StatusBadge status={item.phase} />
+            </div>
+          ))}
+        </div>
       </Panel>
     </div>
   );

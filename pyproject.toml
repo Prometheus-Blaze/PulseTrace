@@ -37,6 +37,7 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 markers = [
     "postgres: integration tests requiring a live PostgreSQL instance (POSTGRES_TEST_URL)",
+    "e2e: browser end-to-end tests requiring live PulseTrace UI, backend, and simulator stack",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning:pydantic.*",

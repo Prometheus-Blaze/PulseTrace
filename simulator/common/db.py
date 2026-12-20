@@ -329,6 +329,19 @@ def get_sim_engine(
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
 
+    @event.listens_for(engine, "before_cursor_execute")
+    def _sandbox_db_fault_hook(
+        _conn: Any,
+        _cursor: Any,
+        _statement: str,
+        _parameters: Any,
+        _context: Any,
+        _executemany: bool,
+    ) -> None:
+        from simulator.common.fault_hooks import apply_db_fault_hook
+
+        apply_db_fault_hook(service_name)
+
     _engines[url] = engine
     return engine
 

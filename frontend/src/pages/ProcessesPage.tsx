@@ -33,8 +33,8 @@ export function ProcessesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Business Process Explorer</h1>
-        <p className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+        <h1 className="text-3xl font-bold font-semibold tracking-tight">Business Process Explorer</h1>
+        <p className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
           Trace end-to-end synthetic transactions across participating services by order, invoice, payment, shipment, PO, or trace ID.
         </p>
       </div>
@@ -53,7 +53,7 @@ export function ProcessesPage() {
                 setActiveSearch("");
                 setSelectedTxKey(null);
               }}
-              className="cursor-pointer rounded border px-3 py-1.5 text-xs font-medium"
+              className="cursor-pointer rounded border px-3 py-1.5 text-sm font-medium"
               style={{
                 borderColor: active ? "var(--pt-accent)" : "var(--pt-border)",
                 backgroundColor: active ? "var(--pt-accent-soft)" : "var(--pt-surface)",
@@ -61,7 +61,7 @@ export function ProcessesPage() {
               }}
             >
               {proc.name}{" "}
-              <span className="ml-1 font-mono text-[10px] opacity-75">
+              <span className="ml-1 font-mono text-xs opacity-75">
                 {proc.is_live ? "LIVE" : "Planned"}
               </span>
             </button>
@@ -75,18 +75,18 @@ export function ProcessesPage() {
             {activeProcess.stages.map((stage, idx) => (
               <div key={stage.stage_code} className="flex items-center gap-2">
                 <div
-                  className="rounded border px-2.5 py-1.5 text-xs"
+                  className="rounded border px-2.5 py-1.5 text-sm"
                   style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
                 >
                   <div className="font-semibold">
                     {stage.stage_order}. {stage.name}
                   </div>
-                  <div className="font-mono text-[10px]" style={{ color: "var(--pt-text-muted)" }}>
+                  <div className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
                     {stage.responsible_ci_key ?? "unassigned (planned)"}
                   </div>
                 </div>
                 {idx < activeProcess.stages.length - 1 ? (
-                  <span className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+                  <span className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
                     →
                   </span>
                 ) : null}
@@ -113,7 +113,7 @@ export function ProcessesPage() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="ORD-, PO-, PRD-, INV-, 2026-..."
-                className="w-60 rounded border py-1 pr-2.5 pl-8 font-mono text-xs outline-none"
+                className="w-60 rounded border py-1 pr-2.5 pl-8 font-mono text-sm outline-none"
                 style={{
                   backgroundColor: "var(--pt-surface-muted)",
                   borderColor: "var(--pt-border)",
@@ -123,7 +123,7 @@ export function ProcessesPage() {
             </div>
             <button
               type="submit"
-              className="cursor-pointer rounded border px-2.5 py-1 text-xs font-medium"
+              className="cursor-pointer rounded border px-2.5 py-1 text-sm font-medium"
               style={{ borderColor: "var(--pt-border)", backgroundColor: "var(--pt-accent-soft)", color: "var(--pt-accent)" }}
             >
               Search
@@ -132,12 +132,12 @@ export function ProcessesPage() {
         }
       >
         {(txQuery.data ?? []).length === 0 ? (
-          <div className="py-5 text-center text-xs" style={{ color: "var(--pt-text-muted)" }}>
+          <div className="py-5 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
             No matching transactions found.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
                   <th className="py-2 pr-3 font-medium">Business ID</th>
@@ -175,14 +175,14 @@ export function ProcessesPage() {
                       }}
                     >
                       <td className="py-2 pr-3 font-mono font-medium">{primaryId}</td>
-                      <td className="py-2 pr-3 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                      <td className="py-2 pr-3 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
                         {linkedRefs || "—"}
                       </td>
                       <td className="py-2 pr-3 font-mono">{formatMoney(tx.amount_cents, tx.currency)}</td>
                       <td className="py-2 pr-3">
                         <StatusBadge status={tx.status} />
                       </td>
-                      <td className="py-2 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                      <td className="py-2 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
                         {tx.trace_id ? `${tx.trace_id.slice(0, 12)}…` : "—"}
                       </td>
                     </tr>
@@ -200,7 +200,7 @@ export function ProcessesPage() {
             title={`Stage Timeline — ${detailQuery.data.order_id ?? detailQuery.data.transaction_key}`}
             subtitle={`Status: ${detailQuery.data.status}${detailQuery.data.failure_reason ? ` · ${detailQuery.data.failure_reason}` : ""}`}
           >
-            <ol className="space-y-2 text-xs">
+            <ol className="space-y-2 text-sm">
               {detailQuery.data.events.map((ev) => (
                 <li
                   key={ev.id}
@@ -211,7 +211,7 @@ export function ProcessesPage() {
                     <span className="font-mono font-semibold">{ev.stage_code}</span>
                     <div className="flex items-center gap-2">
                       {ev.duration_ms !== null ? (
-                        <span className="font-mono text-[10px]" style={{ color: "var(--pt-text-muted)" }}>
+                        <span className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
                           {ev.duration_ms.toFixed(1)} ms
                         </span>
                       ) : null}
@@ -231,15 +231,15 @@ export function ProcessesPage() {
             subtitle={traceId ? `trace_id: ${traceId}` : "No trace_id attached"}
           >
             {(spansQuery.data ?? []).length === 0 ? (
-              <div className="py-4 text-xs" style={{ color: "var(--pt-text-muted)" }}>
+              <div className="py-4 text-sm" style={{ color: "var(--pt-text-muted)" }}>
                 No spans ingested for this trace yet.
               </div>
             ) : (
-              <div className="space-y-1.5 text-xs">
+              <div className="space-y-1.5 text-sm">
                 {(spansQuery.data ?? []).map((sp) => (
                   <div
                     key={`${sp.span_id}-${sp.operation_name}`}
-                    className="flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 font-mono text-[11px]"
+                    className="flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 font-mono text-xs"
                     style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
                   >
                     <div className="min-w-0 truncate">

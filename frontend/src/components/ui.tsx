@@ -13,13 +13,29 @@ export function StatusBadge({ status }: { status: string }) {
       "RECONCILED",
       "DELIVERED",
       "RECOVERED_DELIVERED",
+      "RESOLVED",
+      "CLOSED",
+      "PASS",
     ].includes(upper)
   ) {
     style = { backgroundColor: "var(--pt-ok-bg)", color: "var(--pt-ok)" };
   } else if (
-    ["IN_PROGRESS", "COMPENSATED", "HIGH", "WARNING", "DEGRADED", "PARTIAL", "PENDING"].includes(
-      upper
-    )
+    [
+      "IN_PROGRESS",
+      "COMPENSATED",
+      "HIGH",
+      "WARNING",
+      "DEGRADED",
+      "PARTIAL",
+      "PENDING",
+      "PAUSED",
+      "ACKNOWLEDGED",
+      "TRIAGED",
+      "ASSIGNED",
+      "INVESTIGATING",
+      "MITIGATING",
+      "MONITORING",
+    ].includes(upper)
   ) {
     style = { backgroundColor: "var(--pt-warn-bg)", color: "var(--pt-warn)" };
   } else if (
@@ -31,13 +47,16 @@ export function StatusBadge({ status }: { status: string }) {
       "DEAD_LETTERED",
       "BLOCKED_VARIANCE",
       "MATERIAL_SHORTAGE",
+      "OPEN",
+      "NEW",
+      "STOPPED",
     ].includes(upper)
   ) {
     style = { backgroundColor: "var(--pt-err-bg)", color: "var(--pt-err)" };
   }
   return (
     <span
-      className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase"
+      className="inline-flex items-center rounded px-2.5 py-1 text-xs font-semibold tracking-wide uppercase"
       style={style}
     >
       {status}
@@ -66,16 +85,16 @@ export function Panel({
         style={{ borderColor: "var(--pt-border)" }}
       >
         <div>
-          <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+          <h2 className="text-lg font-bold tracking-tight">{title}</h2>
           {subtitle ? (
-            <p className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+            <p className="mt-0.5 text-sm" style={{ color: "var(--pt-text-muted)" }}>
               {subtitle}
             </p>
           ) : null}
         </div>
         {actions}
       </div>
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }
@@ -83,7 +102,7 @@ export function Panel({
 export function ErrorBanner({ message }: { message: string }) {
   return (
     <div
-      className="rounded-md border px-4 py-3 text-xs"
+      className="rounded-md border px-4 py-3 text-base"
       style={{
         backgroundColor: "var(--pt-err-bg)",
         borderColor: "var(--pt-err)",

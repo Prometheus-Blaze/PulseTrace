@@ -8,8 +8,8 @@ export function AuditPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Append-Only Audit Log</h1>
-        <p className="text-xs" style={{ color: "var(--pt-text-muted)" }}>
+        <h1 className="text-3xl font-bold font-semibold tracking-tight">Append-Only Audit Log</h1>
+        <p className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
           Immutable record of seeds, CMDB mutations, and future incident/approval/AI operations. No update or delete API endpoints exist.
         </p>
       </div>
@@ -18,7 +18,7 @@ export function AuditPage() {
 
       <Panel title="Recorded Events" subtitle={`${(auditQuery.data ?? []).length} events loaded`}>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
                 <th className="py-2 pr-3 font-medium">Timestamp</th>
@@ -31,17 +31,17 @@ export function AuditPage() {
             <tbody>
               {(auditQuery.data ?? []).map((ev) => (
                 <tr key={ev.id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                  <td className="py-2 pr-3 text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                  <td className="py-2 pr-3 text-xs" style={{ color: "var(--pt-text-muted)" }}>
                     {formatTime(ev.occurred_at)}
                   </td>
                   <td className="py-2 pr-3 font-mono font-medium">{ev.action}</td>
-                  <td className="py-2 pr-3 font-mono text-[11px]">
+                  <td className="py-2 pr-3 font-mono text-xs">
                     {ev.actor_type}:{ev.actor_id}
                   </td>
-                  <td className="py-2 pr-3 font-mono text-[11px]">
+                  <td className="py-2 pr-3 font-mono text-xs">
                     {ev.resource_type}/{ev.resource_id}
                   </td>
-                  <td className="py-2 font-mono text-[11px]" style={{ color: "var(--pt-text-muted)" }}>
+                  <td className="py-2 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
                     {JSON.stringify(ev.details_json)}
                   </td>
                 </tr>

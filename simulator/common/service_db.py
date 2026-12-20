@@ -65,6 +65,22 @@ def get_service_engine(service_name: str) -> Engine:
             cursor.execute(f'SET search_path TO "{schema}"')
             cursor.close()
 
+    @event.listens_for(engine, "before_cursor_execute")
+    def _sandbox_db_fault_hook(
+        _conn: Any,
+        _cursor: Any,
+        statement: str,
+        _parameters: Any,
+        _context: Any,
+        _executemany: bool,
+    ) -> None:
+        upper_stmt = statement.lstrip().upper()
+        if upper_stmt.startswith(("PRAGMA", "CREATE ", "SET ")):
+            return
+        from simulator.common.fault_hooks import apply_db_fault_hook
+
+        apply_db_fault_hook(service_name)
+
     _svc_engines[cache_key] = engine
     return engine
 
