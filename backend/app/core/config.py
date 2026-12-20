@@ -1,0 +1,52 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed, environment-driven settings for the PulseTrace control plane."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    pulsetrace_env: Literal["development", "test", "production"] = "development"
+    pulsetrace_log_level: str = "INFO"
+    pulsetrace_service_name: str = "pulsetrace-backend"
+
+    database_url: str = "sqlite:///./data/pulsetrace.db"
+
+    telemetry_mode: Literal["local", "otlp"] = "local"
+    otel_exporter_otlp_endpoint: str = ""
+    prometheus_url: str = "http://localhost:9090"
+    tempo_url: str = "http://localhost:3200"
+    loki_url: str = "http://localhost:3100"
+
+    pulsetrace_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Reserved for Phase 7 PulseQL & AI boundaries
+    pulseql_max_expression_depth: int = Field(default=5, ge=1, le=10)
+    pulseql_max_rows: int = Field(default=500, ge=1, le=5000)
+    pulseql_query_timeout_seconds: int = Field(default=5, ge=1, le=30)
+    ai_provider: str = "disabled"
+    ai_model: str = ""
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [
+            origin.strip() for origin in self.pulsetrace_cors_origins.split(",") if origin.strip()
+        ]
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

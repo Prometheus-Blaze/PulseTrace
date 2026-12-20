@@ -1,0 +1,185 @@
+# Prepared full-stack Docker Compose definition for PulseTrace Enterprise.
+# Note: NOT runtime-verified on the initial dev host where Docker/psql are absent.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pulsetrace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pulsetrace_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-pulsetrace}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pulsetrace}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ../otel/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    depends_on:
+      - tempo
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ../tempo/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+
+  loki:
+    image: grafana/loki:3.2.1
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ../loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+    ports:
+      - "3100:3100"
+
+  pulsetrace-backend:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      TELEMETRY_MODE: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      PROMETHEUS_URL: http://prometheus:9090
+      TEMPO_URL: http://tempo:3200
+      LOKI_URL: http://loki:3100
+      PULSETRACE_CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+
+  inventory-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.inventory_service.main:app", "--host", "0.0.0.0", "--port", "8103"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8103:8103"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.order_service.main:app", "--host", "0.0.0.0", "--port", "8102"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8102:8102"
+    depends_on:
+      - inventory-service
+
+  payment-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.payment_service.main:app", "--host", "0.0.0.0", "--port", "8104"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8104:8104"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  warehouse-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.warehouse_service.main:app", "--host", "0.0.0.0", "--port", "8105"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8105:8105"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  finance-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.finance_service.main:app", "--host", "0.0.0.0", "--port", "8106"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8106:8106"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.simulator
+    command: ["uvicorn", "simulator.services.api_gateway.main:app", "--host", "0.0.0.0", "--port", "8101"]
+    environment:
+      SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      PULSETRACE_API_URL: http://pulsetrace-backend:8000
+      ORDER_SERVICE_URL: http://order-service:8102
+      INVENTORY_SERVICE_URL: http://inventory-service:8103
+      PAYMENT_SERVICE_URL: http://payment-service:8104
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:8105
+      FINANCE_SERVICE_URL: http://finance-service:8106
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "8101:8101"
+    depends_on:
+      - order-service
+      - payment-service
+      - warehouse-service
+      - finance-service
+
+  frontend:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - pulsetrace-backend
+
+volumes:
+  pg_data:

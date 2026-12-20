@@ -1,0 +1,29 @@
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from backend.app.api.deps import get_default_org
+from backend.app.db.models import Organization
+from backend.app.db.session import get_db
+from backend.app.schemas.audit import AuditEventOut
+from backend.app.services import audit_service
+
+router = APIRouter(prefix="/audit", tags=["audit"])
+
+
+@router.get("/events", response_model=list[AuditEventOut])
+def list_audit_events(
+    action: str | None = Query(default=None, max_length=80),
+    resource_type: str | None = Query(default=None, max_length=60),
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> list[AuditEventOut]:
+    """Read-only append-only audit trail. Mutation/deletion endpoints are intentionally absent."""
+    events = audit_service.list_audit_events(
+        db,
+        organization_id=org.id,
+        action=action,
+        resource_type=resource_type,
+        limit=limit,
+    )
+    return [AuditEventOut.model_validate(ev) for ev in events]

@@ -1,0 +1,15 @@
+FROM python:3.13-slim
+
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY pyproject.toml ./
+RUN pip install --no-cache-dir ".[postgres]"
+
+COPY backend/app/core ./backend/app/core
+COPY backend/__init__.py backend/app/__init__.py ./backend/
+COPY simulator ./simulator
+
+# Override CMD per service in docker-compose.yml
+CMD ["uvicorn", "simulator.services.api_gateway.main:app", "--host", "0.0.0.0", "--port", "8101"]
