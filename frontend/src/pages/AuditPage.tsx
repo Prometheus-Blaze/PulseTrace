@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { useToast } from "../components/Toast";
 import { ErrorBanner, PageHeader, Panel, formatTime } from "../components/ui";
@@ -24,6 +24,17 @@ export function AuditPage() {
         res.verified ? "ok" : "err"
       );
     },
+  });
+
+  const exportMut = useMutation({
+    mutationFn: api.downloadAuditNdjson,
+    onSuccess: (res) => {
+      notify(
+        `Exported ${res.exportedCount} audit event(s) (SHA-256: ${res.payloadSha256.slice(0, 12)}…, verified=${res.verified}).`,
+        res.verified ? "ok" : "err"
+      );
+    },
+    onError: (e: Error) => notify(e.message, "err"),
   });
 
   const verify = reverifyMut.data ?? verifyQuery.data;
@@ -108,15 +119,26 @@ export function AuditPage() {
         title="Hash-Chained Append-Only Audit Log"
         subtitle="Immutable SHA-256 hash-chained log across auth, RBAC, incidents, changes, runbooks, and PulseQL executions."
         actions={
-          <button
-            type="button"
-            onClick={() => reverifyMut.mutate()}
-            disabled={reverifyMut.isPending}
-            className="pt-btn pt-btn-primary"
-          >
-            <ShieldCheck size={16} />
-            {reverifyMut.isPending ? "Verifying Chain..." : "Verify Chain Integrity"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => exportMut.mutate()}
+              disabled={exportMut.isPending}
+              className="pt-btn pt-btn-secondary"
+            >
+              <Download size={15} />
+              {exportMut.isPending ? "Exporting..." : "Export NDJSON"}
+            </button>
+            <button
+              type="button"
+              onClick={() => reverifyMut.mutate()}
+              disabled={reverifyMut.isPending}
+              className="pt-btn pt-btn-primary"
+            >
+              <ShieldCheck size={16} />
+              {reverifyMut.isPending ? "Verifying Chain..." : "Verify Chain Integrity"}
+            </button>
+          </div>
         }
       />
 

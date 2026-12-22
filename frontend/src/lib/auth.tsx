@@ -2,8 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import {
   api,
   clearStoredToken,
-  getStoredToken,
-  setStoredToken,
+  getCsrfToken,
   type AuthUserProfile,
 } from "./api";
 
@@ -28,18 +27,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshAuth = useCallback(async () => {
     setLoading(true);
+    clearStoredToken();
     try {
       const st = await api.authStatus();
       setBootstrapRequired(st.bootstrap_required);
       setSupportedRoles(st.supported_roles);
-      if (getStoredToken()) {
-        const me = await api.authMe();
-        setUser(me);
+      if (getCsrfToken()) {
+        try {
+          const me = await api.authMe(false);
+          setUser(me);
+        } catch {
+          setUser(null);
+        }
       } else {
         setUser(null);
       }
     } catch {
-      clearStoredToken();
       setUser(null);
     } finally {
       setLoading(false);
@@ -55,15 +58,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pt-auth-expired", onExpired);
   }, [refreshAuth]);
 
-  const signInWithToken = (token: string, userProfile: AuthUserProfile) => {
-    setStoredToken(token);
+  const signInWithToken = (_token: string, userProfile: AuthUserProfile) => {
+    clearStoredToken();
     setBootstrapRequired(false);
     setUser(userProfile);
   };
 
   const signOut = async () => {
     try {
-      if (getStoredToken()) await api.authLogout();
+      await api.authLogout();
+    } catch {
+      // session already expired or server unreachable
     } finally {
       clearStoredToken();
       setUser(null);

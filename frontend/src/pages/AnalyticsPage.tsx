@@ -14,7 +14,7 @@ export function AnalyticsPage() {
   const [severity, setSeverity] = useState("");
   const [viewMode, setViewMode] = useState<"executive" | "engineering">("executive");
   const [benchmarkSeed, setBenchmarkSeed] = useState(42);
-  const [benchmarkSuite, setBenchmarkSuite] = useState<"v1" | "v2">("v2");
+  const [benchmarkSuite, setBenchmarkSuite] = useState<"v1" | "v2" | "v3">("v3");
   const [error, setError] = useState<string | null>(null);
 
   const summaryQuery = useQuery({
@@ -323,11 +323,12 @@ export function AnalyticsPage() {
           <>
             <select
               value={benchmarkSuite}
-              onChange={(e) => setBenchmarkSuite(e.target.value as "v1" | "v2")}
-              className="pt-select w-auto min-w-[230px] font-mono"
+              onChange={(e) => setBenchmarkSuite(e.target.value as "v1" | "v2" | "v3")}
+              className="pt-select w-auto min-w-[260px] font-mono"
               aria-label="Benchmark Suite Version"
             >
-              <option value="v2">Benchmark v2 (101 cases + Ablation)</option>
+              <option value="v3">Benchmark v3 (Generalisation + 8-Tier Ablation)</option>
+              <option value="v2">Benchmark v2 (101 cases + 4-Tier Ablation)</option>
               <option value="v1">Benchmark v1 (16 quick cases)</option>
             </select>
             <input
@@ -350,7 +351,75 @@ export function AnalyticsPage() {
       >
         {latestBench ? (
           <div className="space-y-4">
-            {latestBench.summary.suite_version === "v2" ? (
+            {latestBench.summary.suite_version === "v3" ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <KpiCard
+                    label="Run / Total Cases"
+                    value={latestBench.benchmark_key}
+                    hint={`${String(latestBench.summary.cases_evaluated)} cases · ${String((latestBench.summary.operational_performance as any)?.wall_time_seconds ?? "—")}s wall`}
+                  />
+                  <KpiCard
+                    label="Param Gen Recall / FPR"
+                    value={`${String((latestBench.summary.splits as any)?.param_generalisation?.recall ?? "—")} / ${String((latestBench.summary.splits as any)?.param_generalisation?.fpr ?? "—")}`}
+                    hint={`Top-1 RCA: ${String((latestBench.summary.splits as any)?.param_generalisation?.top_1_accuracy ?? "—")}`}
+                    tone="ok"
+                  />
+                  <KpiCard
+                    label="Scenario Gen Recall / Top-1"
+                    value={`${String((latestBench.summary.splits as any)?.scenario_generalisation?.recall ?? "—")} / ${String((latestBench.summary.splits as any)?.scenario_generalisation?.top_1_accuracy ?? "—")}`}
+                    hint="Withheld scenario families"
+                    tone="ok"
+                  />
+                  <KpiCard
+                    label="SQLite WAL Microbench"
+                    value={`${String((latestBench.summary.operational_performance as any)?.file_wal_sqlite_ingest_spans_per_sec ?? "—")} sp/s`}
+                    hint={`Git ${(latestBench.summary.reproducibility_manifest as any)?.git_commit ?? "—"} · Seed ${latestBench.seed}`}
+                  />
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <div className="space-y-2">
+                    <div className="text-[13.5px] font-bold">Detection Confusion Matrices &amp; 95% CIs</div>
+                    <DataTable
+                      data={Object.entries(
+                        (latestBench.summary.detection_strategies as Record<string, any>) ?? {}
+                      ).map(([name, st]) => ({ name, ...st }))}
+                      columns={[
+                        { key: "name", header: "Strategy", minWidth: 165, render: (r) => <span className="font-mono font-semibold">{r.name}</span> },
+                        { key: "cm", header: "TP/FP/FN/TN", minWidth: 115, render: (r) => <span className="font-mono text-[12px] tabular-nums">{`${r.confusion_matrix?.tp}/${r.confusion_matrix?.fp}/${r.confusion_matrix?.fn}/${r.confusion_matrix?.tn}`}</span> },
+                        { key: "precision", header: "Prec", align: "right", minWidth: 70, render: (r) => <span className="font-mono tabular-nums">{r.precision}</span> },
+                        { key: "recall", header: "Recall", align: "right", minWidth: 75, render: (r) => <span className="font-mono tabular-nums">{r.recall}</span> },
+                        { key: "f1_score", header: "F1", align: "right", minWidth: 70, render: (r) => <span className="font-mono font-bold tabular-nums">{r.f1_score}</span> },
+                        { key: "false_positive_rate", header: "FPR", align: "right", minWidth: 70, render: (r) => <span className="font-mono tabular-nums">{r.false_positive_rate}</span> },
+                      ]}
+                      rowKey={(r) => r.name}
+                      paginate={false}
+                      ariaLabel="Benchmark v3 Detection Confusion Matrices"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-[13.5px] font-bold">8-Tier RCA Ablation (incl. Perturbed CMDB)</div>
+                    <DataTable
+                      data={Object.entries(
+                        (latestBench.summary.rca_ablation_v3 as Record<string, any>) ?? {}
+                      ).map(([tier, ab]) => ({ tier, ...ab }))}
+                      columns={[
+                        { key: "tier", header: "Tier", minWidth: 195, render: (r) => <span className="font-mono font-semibold">{r.tier}</span> },
+                        { key: "top_1_accuracy", header: "Top-1", align: "right", minWidth: 75, render: (r) => <span className="font-mono tabular-nums">{r.top_1_accuracy}</span> },
+                        { key: "top_3_accuracy", header: "Top-3", align: "right", minWidth: 75, render: (r) => <span className="font-mono tabular-nums">{r.top_3_accuracy}</span> },
+                        { key: "mrr", header: "MRR", align: "right", minWidth: 70, render: (r) => <span className="font-mono tabular-nums">{r.mrr}</span> },
+                        { key: "process_attribution_accuracy", header: "Proc Attr", align: "right", minWidth: 90, render: (r) => <span className="font-mono font-bold tabular-nums">{r.process_attribution_accuracy}</span> },
+                      ]}
+                      rowKey={(r) => r.tier}
+                      paginate={false}
+                      ariaLabel="Benchmark v3 8-Tier RCA Ablation"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : latestBench.summary.suite_version === "v2" ? (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <KpiCard

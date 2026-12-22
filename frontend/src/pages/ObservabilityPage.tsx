@@ -6,7 +6,6 @@ import { ErrorBanner, KpiCard, PageHeader, Panel, StatusBadge, formatTime } from
 import {
   API_BASE,
   api,
-  getStoredToken,
   type OtlpLogRecordItem,
   type OtlpMetricSampleItem,
   type ServiceMetricSummary,
@@ -171,9 +170,10 @@ export function ObservabilityPage() {
       setSseData(null);
       return;
     }
-    const tok = getStoredToken();
-    const qs = `window_minutes=${windowMinutes}${tok ? `&token=${encodeURIComponent(tok)}` : ""}`;
-    const es = new EventSource(`${API_BASE}/api/v1/telemetry/stream?${qs}`);
+    const qs = `window_minutes=${windowMinutes}`;
+    const es = new EventSource(`${API_BASE}/api/v1/telemetry/stream?${qs}`, {
+      withCredentials: true,
+    });
     es.onopen = () => setSseConnected(true);
     es.onmessage = (evt) => {
       try {

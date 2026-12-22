@@ -17,6 +17,7 @@ import { JobsPage } from "./pages/JobsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ObservabilityPage } from "./pages/ObservabilityPage";
 import { PlannedModulePage } from "./pages/PlannedModulePage";
+import { PlatformHealthPage } from "./pages/PlatformHealthPage";
 import { ProblemsPage } from "./pages/ProblemsPage";
 import { ProcessesPage } from "./pages/ProcessesPage";
 import { PulseQLPage } from "./pages/PulseQLPage";
@@ -61,6 +62,7 @@ function AuthenticatedApp() {
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/platform-health" element={<PlatformHealthPage />} />
         <Route path="/roadmap" element={<PlannedModulePage />} />
         <Route path="/planned/:moduleKey" element={<PlannedModulePage />} />
       </Routes>

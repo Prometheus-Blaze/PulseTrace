@@ -74,6 +74,14 @@ export function SimulationLabPage() {
     queryFn: () => api.incidents(),
     refetchInterval: 4000,
   });
+  const svcMetricsQuery = useQuery({
+    queryKey: ["sim-svc-metrics"],
+    queryFn: () => api.telemetryMetrics(15),
+    refetchInterval: 4000,
+  });
+  const svcStatusMap = new Map(
+    (svcMetricsQuery.data?.services ?? []).map((s) => [s.service_name, s])
+  );
 
   const runningExp = (expQuery.data ?? []).find((e) => e.status === "RUNNING");
   const latestExp = runningExp ?? expQuery.data?.[0] ?? null;
@@ -302,18 +310,41 @@ export function SimulationLabPage() {
     },
     {
       key: "state",
-      header: "State",
-      minWidth: 140,
+      header: "Fault State",
+      minWidth: 120,
       sortValue: (f) => resolveFaultState(f),
       render: (f) => <StatusBadge status={resolveFaultState(f)} />,
     },
     {
+      key: "target_health",
+      header: "Target Service Health (15m)",
+      minWidth: 155,
+      render: (f) => {
+        const svc = svcStatusMap.get(f.target_service);
+        if (!svc) {
+          return (
+            <span className="text-[0.75rem]" style={{ color: "var(--pt-text-muted)" }}>
+              NO RECENT SPANS
+            </span>
+          );
+        }
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge status={svc.status} />
+            <span className="font-mono text-[0.72rem]" style={{ color: "var(--pt-text-muted)" }}>
+              {svc.p95_ms}ms
+            </span>
+          </div>
+        );
+      },
+    },
+    {
       key: "expires_at",
       header: "Expiry / Window",
-      minWidth: 170,
+      minWidth: 155,
       sortValue: (f) => f.expires_at,
       render: (f) => (
-        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+        <span className="font-mono text-[0.75rem]" style={{ color: "var(--pt-text-muted)" }}>
           {formatTime(f.expires_at)}
         </span>
       ),
@@ -632,44 +663,54 @@ export function SimulationLabPage() {
           </div>
 
           {activeRun ? (
-            <div className="pt-subcard mt-4 grid grid-cols-2 gap-3 p-3 sm:grid-cols-4">
+            <div className="pt-subcard mt-4 space-y-2 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[0.72rem]" style={{ color: "var(--pt-text-muted)" }}>
+                <span className="font-mono">
+                  Run: {activeRun.run_key} · Rate: {activeRun.orders_per_minute} rpm · Concurrency: {activeRun.concurrency}
+                </span>
+                <span className="font-mono">
+                  Units: orders / ms (n={activeRun.stats.generated ?? 0} samples)
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
+                <div className="text-[0.7rem] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
                   Generated
                 </div>
-                <div className="mt-0.5 font-mono text-[18px] font-bold tabular-nums">
+                <div className="mt-0.5 font-mono text-[1.1rem] font-bold tabular-nums">
                   {activeRun.stats.generated ?? 0}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
+                <div className="text-[0.7rem] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
                   Succeeded
                 </div>
-                <div className="mt-0.5 font-mono text-[18px] font-bold tabular-nums" style={{ color: "var(--pt-ok)" }}>
+                <div className="mt-0.5 font-mono text-[1.1rem] font-bold tabular-nums" style={{ color: "var(--pt-ok)" }}>
                   {activeRun.stats.succeeded ?? 0}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
+                <div className="text-[0.7rem] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
                   Failed
                 </div>
-                <div className="mt-0.5 font-mono text-[18px] font-bold tabular-nums" style={{ color: "var(--pt-err)" }}>
+                <div className="mt-0.5 font-mono text-[1.1rem] font-bold tabular-nums" style={{ color: "var(--pt-err)" }}>
                   {activeRun.stats.failed ?? 0}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
+                <div className="text-[0.7rem] font-semibold uppercase tracking-wide" style={{ color: "var(--pt-text-muted)" }}>
                   Avg Latency
                 </div>
-                <div className="mt-0.5 whitespace-nowrap font-mono text-[18px] font-bold tabular-nums">
+                <div className="mt-0.5 whitespace-nowrap font-mono text-[1.1rem] font-bold tabular-nums">
                   {activeRun.stats.avg_latency_ms ?? 0} ms
                 </div>
               </div>
               {activeRun.stats.last_error ? (
-                <div className="col-span-full truncate font-mono text-[12px]" style={{ color: "var(--pt-err)" }}>
+                <div className="col-span-full truncate font-mono text-[0.75rem]" style={{ color: "var(--pt-err)" }}>
                   Last error: {activeRun.stats.last_error}
                 </div>
               ) : null}
+              </div>
             </div>
           ) : null}
         </Panel>
@@ -904,7 +945,7 @@ export function SimulationLabPage() {
       {/* Section 5: Incident Scenario Catalogue — ZERO nested vertical scroll, explicit column minWidths, pagination */}
       <Panel
         title={`Incident Scenario Catalogue (${scenariosQuery.data?.total_in_catalogue ?? 68} Scenarios)`}
-        subtitle={`${scenariosQuery.data?.executable_count ?? 29} EXECUTABLE in local sandbox · ${scenariosQuery.data?.documented_only_count ?? 39} DOCUMENTED_ONLY · ${scenariosQuery.data?.compound_count ?? 5} compound multi-fault scenarios`}
+        subtitle={`${scenariosQuery.data?.executable_count ?? 47} EXECUTABLE in local sandbox · ${scenariosQuery.data?.documented_only_count ?? 21} DOCUMENTED_ONLY · ${scenariosQuery.data?.compound_count ?? 10} compound multi-fault scenarios`}
       >
         <DataTable
           data={scenariosQuery.data?.scenarios ?? []}

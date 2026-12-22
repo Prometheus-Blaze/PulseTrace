@@ -239,36 +239,58 @@ export interface OtlpLogRecordItem {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
-const TOKEN_STORAGE_KEY = "pt-auth-token";
+const LEGACY_TOKEN_STORAGE_KEY = "pt-auth-token";
+const CSRF_COOKIE_NAME = "pt_csrf";
 
 export { API_BASE };
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined" || !document.cookie) return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
 }
 
-export function setStoredToken(token: string): void {
+export function getCsrfToken(): string | null {
+  return readCookie(CSRF_COOKIE_NAME);
+}
+
+export function getStoredToken(): string | null {
+  // Sessions are stored strictly in HttpOnly cookies; bearer tokens are never kept in localStorage.
+  return null;
+}
+
+export function setStoredToken(_token: string): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
 }
 
 export function clearStoredToken(): void {
   if (typeof window === "undefined") return;
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
 }
 
-function buildHeaders(extra?: Record<string, string>): Record<string, string> {
+function buildHeaders(
+  method: string,
+  extra?: Record<string, string>
+): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
-  const tok = getStoredToken();
-  if (tok) {
-    headers.Authorization = `Bearer ${tok}`;
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      headers["X-CSRF-Token"] = csrf;
+    }
   }
   return headers;
 }
 
-async function handleResp<T>(resp: Response): Promise<T> {
-  if (resp.status === 401 && typeof window !== "undefined") {
+async function handleResp<T>(resp: Response, dispatchExpiry = true): Promise<T> {
+  if (resp.status === 401 && dispatchExpiry && typeof window !== "undefined") {
     clearStoredToken();
     window.dispatchEvent(new CustomEvent("pt-auth-expired"));
   }
@@ -286,17 +308,19 @@ async function handleResp<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-async function apiGet<T>(path: string): Promise<T> {
+async function apiGet<T>(path: string, dispatchExpiry = true): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
-    headers: buildHeaders(),
+    credentials: "include",
+    headers: buildHeaders("GET"),
   });
-  return handleResp<T>(resp);
+  return handleResp<T>(resp, dispatchExpiry);
 }
 
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: buildHeaders({ "Content-Type": "application/json" }),
+    credentials: "include",
+    headers: buildHeaders("POST", { "Content-Type": "application/json" }),
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   return handleResp<T>(resp);
@@ -305,7 +329,8 @@ async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: "PATCH",
-    headers: buildHeaders({ "Content-Type": "application/json" }),
+    credentials: "include",
+    headers: buildHeaders("PATCH", { "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   return handleResp<T>(resp);
@@ -694,6 +719,32 @@ export const api = {
   jobRuns: () => apiGet<JobRunItem[]>("/api/v1/jobs/runs?limit=100"),
   auditEvents: () => apiGet<AuditEvent[]>("/api/v1/audit/events?limit=100"),
   auditVerify: () => apiGet<AuditChainVerifyResponse>("/api/v1/audit/verify"),
+  downloadAuditNdjson: async (): Promise<{
+    verified: boolean;
+    exportedCount: string;
+    payloadSha256: string;
+  }> => {
+    const resp = await fetch(`${API_BASE}/api/v1/audit/export`, {
+      credentials: "include",
+      headers: buildHeaders("GET"),
+    });
+    if (!resp.ok) throw new Error(`Audit export failed (${resp.status})`);
+    const verified = resp.headers.get("X-Audit-Chain-Verified") === "true";
+    const exportedCount = resp.headers.get("X-Audit-Exported-Count") ?? "0";
+    const payloadSha256 = resp.headers.get("X-Audit-Payload-SHA256") ?? "";
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pulsetrace-audit-export.ndjson";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return { verified, exportedCount, payloadSha256 };
+  },
+  platformHealth: () => apiGet<Record<string, any>>("/api/v1/platform/health"),
+  platformSelfCheck: () => apiPost<Record<string, any>>("/api/v1/platform/self-check"),
 
   simulationStatus: () =>
     apiGet<{ active_run: SimulationRunItem | null; history: SimulationRunItem[] }>("/api/v1/simulation/status"),
@@ -804,7 +855,7 @@ export const api = {
     apiPost<{ access_token: string; expires_at: string; user: AuthUserProfile }>(
       "/api/v1/auth/rotate-session"
     ),
-  authMe: () => apiGet<AuthUserProfile>("/api/v1/auth/me"),
+  authMe: (dispatchExpiry = true) => apiGet<AuthUserProfile>("/api/v1/auth/me", dispatchExpiry),
   authUsers: () => apiGet<AuthUserProfile[]>("/api/v1/auth/users"),
   authCreateUser: (payload: {
     email_synthetic: string;
@@ -842,7 +893,7 @@ export const api = {
       injected_faults: Array<Record<string, unknown>>;
     }>(`/api/v1/scenarios/${encodeURIComponent(scenarioId)}/execute`, payload ?? {}),
   benchmarks: () => apiGet<Array<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>>("/api/v1/benchmarks"),
-  runBenchmark: (seed = 42, include_compound = true, suite: "v1" | "v2" = "v1") =>
+  runBenchmark: (seed = 42, include_compound = true, suite: "v1" | "v2" | "v3" = "v3") =>
     apiPost<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>("/api/v1/benchmarks/run", { suite, seed, include_compound }),
 
   // Problem, Change, Runbook, SLO Management
@@ -894,7 +945,8 @@ export const api = {
   },
   downloadAnalyticsCsv: async (windowDays = 30): Promise<void> => {
     const resp = await fetch(`${API_BASE}/api/v1/analytics/export.csv?window_days=${windowDays}`, {
-      headers: buildHeaders(),
+      credentials: "include",
+      headers: buildHeaders("GET"),
     });
     if (!resp.ok) throw new Error(`CSV download failed (${resp.status})`);
     const blob = await resp.blob();

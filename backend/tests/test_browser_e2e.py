@@ -106,9 +106,14 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
 
             page.get_by_role("heading", name="Enterprise Command Centre").wait_for(timeout=10000)
             page.get_by_text("Enterprise Administrator").first.wait_for(timeout=5000)
-            token = page.evaluate("() => window.localStorage.getItem('pt-auth-token')")
-            assert token, "Expected authenticated bearer token in localStorage"
-            api_headers = {"Authorization": f"Bearer {token}"}
+            # Confirm HttpOnly cookie session (no token in localStorage or document.cookie)
+            assert page.evaluate("() => window.localStorage.getItem('pt-auth-token')") is None
+            doc_cookie = page.evaluate("() => document.cookie")
+            assert "pt_session=" not in doc_cookie, "pt_session must remain HttpOnly"
+            assert "pt_csrf=" in doc_cookie, "Expected pt_csrf double-submit cookie"
+            cookies = {c["name"]: c for c in context.cookies()}
+            assert cookies["pt_session"]["httpOnly"] is True
+            api_headers = {"Authorization": f"Bearer {cookies['pt_session']['value']}"}
 
             cat = httpx.get(
                 f"{BACKEND_URL}/api/v1/faults/catalog", headers=api_headers, timeout=3.0
@@ -136,8 +141,8 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
             ):
                 page.get_by_role("button", name="Rotate Bearer Session").click()
             page.get_by_text("Bearer session token rotated").first.wait_for(timeout=5000)
-            token = page.evaluate("() => window.localStorage.getItem('pt-auth-token')")
-            api_headers = {"Authorization": f"Bearer {token}"}
+            cookies = {c["name"]: c for c in context.cookies()}
+            api_headers = {"Authorization": f"Bearer {cookies['pt_session']['value']}"}
             page.screenshot(path=str(SCREENSHOT_DIR / "13-users-rbac.png"), full_page=True)
 
             # Verify Executive Read-Only session rejects mutations in separate browser context
@@ -151,11 +156,12 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
             # Users & RBAC link is hidden for Executive Read-Only
             assert ro_page.get_by_role("link", name="Users & RBAC", exact=True).count() == 0
             # Direct API mutation must still return 403 backend-side
-            ro_tok = ro_page.evaluate("() => window.localStorage.getItem('pt-auth-token')")
+            ro_cookies = {c["name"]: c for c in ro_ctx.cookies()}
+            assert ro_page.evaluate("() => window.localStorage.getItem('pt-auth-token')") is None
             assert (
                 httpx.post(
                     f"{BACKEND_URL}/api/v1/simulation/pause",
-                    headers={"Authorization": f"Bearer {ro_tok}"},
+                    headers={"Authorization": f"Bearer {ro_cookies['pt_session']['value']}"},
                     timeout=3.0,
                 ).status_code
                 == 403

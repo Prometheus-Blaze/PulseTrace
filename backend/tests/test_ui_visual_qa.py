@@ -37,7 +37,8 @@ ROUTES = [
     ("14-integrations", "/integrations"),
     ("15-audit-verify", "/audit"),
     ("16-users-rbac", "/users"),
-    ("17-platform-status", "/roadmap"),
+    ("17-platform-health", "/platform-health"),
+    ("18-platform-status", "/roadmap"),
 ]
 
 

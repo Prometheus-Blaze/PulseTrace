@@ -276,8 +276,8 @@ export function CommandCentrePage() {
         </div>
       ) : null}
 
-      {/* 1. Enterprise Operational Health KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      {/* 1. Enterprise Operational Health KPIs (4×2 spacious baseline grid) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <KpiCard
           label="Control Plane"
           value={healthQuery.data ? healthQuery.data.status.toUpperCase() : "—"}
