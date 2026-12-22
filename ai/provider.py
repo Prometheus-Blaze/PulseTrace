@@ -11,6 +11,7 @@ import httpx
 
 from ai.pulseql.ast import FilterPredicate, PulseQLQuerySpec
 from backend.app.core.config import get_settings
+from backend.app.core.self_telemetry import get_self_telemetry
 
 
 @dataclass(frozen=True)
@@ -230,6 +231,7 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
                 est_cost = round(prompt_toks * 0.0000015 + comp_toks * 0.000006, 6)
                 if est_cost == 0.0 and tokens > 0:
                     est_cost = round(tokens * 0.000002, 6)
+                get_self_telemetry().record_ai_call(failed=False)
                 return NLTranslationResult(
                     spec=spec,
                     provider=s.ai_provider,
@@ -257,6 +259,7 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
                 fallback_reason = "malformed_model_output"
                 continue
 
+    get_self_telemetry().record_ai_call(failed=True)
     fallback = DeterministicRuleMapper().translate(question)
     return NLTranslationResult(
         spec=fallback.spec,

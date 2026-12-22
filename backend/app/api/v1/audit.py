@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
@@ -41,3 +42,24 @@ def verify_audit_log_chain(
 ) -> dict[str, Any]:
     """Verify cryptographic hash-chain integrity across append-only audit events."""
     return audit_service.verify_audit_chain(db, organization_id=org.id)
+
+
+@router.get("/export")
+def export_audit_log(
+    _user: User = Depends(require_permission("audit:read")),
+    db: Session = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> PlainTextResponse:
+    """Export tenant audit log as NDJSON with SHA-256 chain manifest headers for WORM sinks."""
+    ndjson, manifest = audit_service.export_audit_ndjson(db, organization_id=org.id)
+    return PlainTextResponse(
+        content=ndjson,
+        media_type="application/x-ndjson",
+        headers={
+            "Content-Disposition": 'attachment; filename="pulsetrace-audit-export.ndjson"',
+            "X-Audit-Chain-Verified": str(manifest["chain_verified"]).lower(),
+            "X-Audit-Latest-Hash": str(manifest["latest_hash"] or ""),
+            "X-Audit-Payload-SHA256": manifest["payload_sha256"],
+            "X-Audit-Exported-Count": str(manifest["exported_count"]),
+        },
+    )

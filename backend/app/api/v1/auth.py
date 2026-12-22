@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
+import secrets
 import threading
-import time
-from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_default_org
 from backend.app.core.config import get_settings
+from backend.app.core.rate_limiter import get_rate_limiter
 from backend.app.core.rbac import (
     ALL_ROLES,
     create_user_session,
-    extract_bearer_token,
+    extract_session_token,
     get_current_user,
     hash_password,
     hash_session_token,
@@ -27,20 +27,49 @@ from backend.app.core.rbac import (
     revoke_user_sessions,
     verify_password,
 )
+from backend.app.core.self_telemetry import get_self_telemetry
 from backend.app.db.models import AuditEvent, AuthSession, Organization, Team, User
 from backend.app.db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _BOOTSTRAP_LOCK = threading.Lock()
-_RATE_LIMIT_LOCK = threading.Lock()
-_FAILED_LOGINS: dict[tuple[str, str], list[float]] = defaultdict(list)
 
 
 def reset_login_rate_limits() -> None:
-    """Clear in-memory sliding-window login failure buckets (primarily for test isolation)."""
-    with _RATE_LIMIT_LOCK:
-        _FAILED_LOGINS.clear()
+    """Clear login failure rate-limit buckets (primarily for test isolation)."""
+    get_rate_limiter().clear()
+
+
+def _set_auth_cookies(response: Response, raw_token: str) -> str:
+    settings = get_settings()
+    csrf_token = secrets.token_urlsafe(24)
+    max_age = settings.auth_session_ttl_hours * 3600
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=raw_token,
+        httponly=True,
+        secure=settings.auth_cookie_secure,
+        samesite=settings.auth_cookie_samesite,
+        max_age=max_age,
+        path="/",
+    )
+    response.set_cookie(
+        key=settings.auth_csrf_cookie_name,
+        value=csrf_token,
+        httponly=False,
+        secure=settings.auth_cookie_secure,
+        samesite=settings.auth_cookie_samesite,
+        max_age=max_age,
+        path="/",
+    )
+    return csrf_token
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(key=settings.auth_cookie_name, path="/")
+    response.delete_cookie(key=settings.auth_csrf_cookie_name, path="/")
 
 
 class BootstrapAdminRequest(BaseModel):
@@ -113,29 +142,28 @@ def _serialize_user(user: User) -> dict[str, Any]:
 
 def _check_and_prune_rate_limit(org_slug: str, email: str) -> tuple[bool, int]:
     settings = get_settings()
-    now = time.monotonic()
-    cutoff = now - float(settings.auth_rate_limit_window_seconds)
-    key = (org_slug, email.strip().lower())
-    with _RATE_LIMIT_LOCK:
-        recent = [ts for ts in _FAILED_LOGINS.get(key, []) if ts >= cutoff]
-        _FAILED_LOGINS[key] = recent
-        return (
-            len(recent) >= settings.auth_rate_limit_max_attempts,
-            settings.auth_rate_limit_window_seconds,
-        )
+    bucket = f"login:{org_slug}:{email.strip().lower()}"
+    limited = get_rate_limiter().is_limited(
+        bucket,
+        limit=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+    return limited, settings.auth_rate_limit_window_seconds
 
 
 def _record_failed_login(org_slug: str, email: str) -> None:
-    now = time.monotonic()
-    key = (org_slug, email.strip().lower())
-    with _RATE_LIMIT_LOCK:
-        _FAILED_LOGINS[key].append(now)
+    settings = get_settings()
+    bucket = f"login:{org_slug}:{email.strip().lower()}"
+    get_rate_limiter().hit(
+        bucket,
+        limit=settings.auth_rate_limit_max_attempts + 1,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+    get_self_telemetry().record_auth_failure(email.strip().lower())
 
 
 def _clear_failed_logins(org_slug: str, email: str) -> None:
-    key = (org_slug, email.strip().lower())
-    with _RATE_LIMIT_LOCK:
-        _FAILED_LOGINS.pop(key, None)
+    get_rate_limiter().clear(f"login:{org_slug}:{email.strip().lower()}")
 
 
 @router.get("/status")
@@ -160,6 +188,7 @@ def auth_status(
 @router.post("/bootstrap", status_code=status.HTTP_201_CREATED)
 def bootstrap_admin(
     payload: BootstrapAdminRequest,
+    response: Response,
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -212,8 +241,10 @@ def bootstrap_admin(
             details={"role": user.role},
         )
         token, sess = create_user_session(db, user)
+        csrf_token = _set_auth_cookies(response, token)
         return {
             "access_token": token,
+            "csrf_token": csrf_token,
             "token_type": "bearer",
             "expires_at": sess.expires_at.isoformat(),
             "user": _serialize_user(user),
@@ -223,6 +254,7 @@ def bootstrap_admin(
 @router.post("/login")
 def login(
     payload: LoginRequest,
+    response: Response,
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -280,8 +312,10 @@ def login(
         details={"role": user.role},
     )
     db.commit()
+    csrf_token = _set_auth_cookies(response, token)
     return {
         "access_token": token,
+        "csrf_token": csrf_token,
         "token_type": "bearer",
         "expires_at": sess.expires_at.isoformat(),
         "user": _serialize_user(user),
@@ -291,17 +325,19 @@ def login(
 @router.post("/logout")
 def logout(
     request: Request,
+    response: Response,
     token: str | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    raw_token = extract_bearer_token(request, token)
+    raw_token, _ = extract_session_token(request, token)
     if raw_token:
         sess = db.scalar(
             select(AuthSession).where(AuthSession.token_hash == hash_session_token(raw_token))
         )
         if sess is not None:
             sess.revoked_at = datetime.now(UTC)
+    _clear_auth_cookies(response)
     _audit(
         db,
         user.organization_id,
@@ -317,6 +353,7 @@ def logout(
 @router.post("/change-password")
 def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -353,8 +390,10 @@ def change_password(
         details={"revoked_sessions": revoked},
     )
     token, sess = create_user_session(db, user)
+    csrf_token = _set_auth_cookies(response, token)
     return {
         "access_token": token,
+        "csrf_token": csrf_token,
         "token_type": "bearer",
         "expires_at": sess.expires_at.isoformat(),
         "revoked_prior_sessions": revoked,
@@ -365,12 +404,13 @@ def change_password(
 @router.post("/rotate-session")
 def rotate_session(
     request: Request,
+    response: Response,
     token: str | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Revoke current bearer session and issue a rotated bearer token."""
-    raw_token = extract_bearer_token(request, token)
+    """Revoke current bearer/cookie session and issue a rotated session."""
+    raw_token, _ = extract_session_token(request, token)
     if raw_token:
         cur = db.scalar(
             select(AuthSession).where(AuthSession.token_hash == hash_session_token(raw_token))
@@ -386,8 +426,10 @@ def rotate_session(
         details={},
     )
     new_token, sess = create_user_session(db, user)
+    csrf_token = _set_auth_cookies(response, new_token)
     return {
         "access_token": new_token,
+        "csrf_token": csrf_token,
         "token_type": "bearer",
         "expires_at": sess.expires_at.isoformat(),
         "user": _serialize_user(user),
@@ -416,6 +458,17 @@ def create_or_set_user(
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    limited, retry_s = get_rate_limiter().hit(
+        f"admin:{org.id}:{actor.id}",
+        limit=get_settings().rate_limit_admin_per_min,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Admin provisioning rate limit exceeded; retry shortly.",
+            headers={"Retry-After": str(retry_s)},
+        )
     if payload.role not in ALL_ROLES:
         raise HTTPException(status_code=422, detail=f"Unsupported role: {payload.role}")
 
@@ -478,6 +531,17 @@ def update_user_role(
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    limited, retry_s = get_rate_limiter().hit(
+        f"admin:{org.id}:{actor.id}",
+        limit=get_settings().rate_limit_admin_per_min,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Admin update rate limit exceeded; retry shortly.",
+            headers={"Retry-After": str(retry_s)},
+        )
     target = db.get(User, user_id)
     if target is None or target.organization_id != org.id:
         raise HTTPException(status_code=404, detail="User not found.")

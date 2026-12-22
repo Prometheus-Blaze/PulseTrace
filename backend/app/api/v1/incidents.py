@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -13,6 +14,7 @@ from analytics.detector import detect_service_anomalies
 from analytics.rca import analyze_incident_rca
 from backend.app.api.deps import get_db, get_default_org
 from backend.app.core.rbac import get_current_user, require_permission
+from backend.app.core.self_telemetry import get_self_telemetry
 from backend.app.db.models import (
     Alert,
     Incident,
@@ -133,8 +135,10 @@ def run_anomaly_detection(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Run deterministic anomaly detection and auto-create/correlate alerts & incidents."""
+    t0 = time.perf_counter()
     anomalies = detect_service_anomalies(db, org.id, recent_minutes=recent_minutes)
     alerts_out, incidents_out = correlate_anomalies_to_incidents(db, org.id, anomalies)
+    get_self_telemetry().record_detection((time.perf_counter() - t0) * 1000.0)
     return {
         "anomalies_detected": len(anomalies),
         "alerts": alerts_out,
@@ -326,7 +330,9 @@ def reanalyze_incident_rca(
     )
     if inc is None:
         raise HTTPException(status_code=404, detail=f"Incident {incident_key} not found.")
+    t0 = time.perf_counter()
     rca = analyze_incident_rca(db, org.id, affected_service=inc.affected_service)
+    get_self_telemetry().record_rca((time.perf_counter() - t0) * 1000.0)
     inc.rca_summary_json = rca
     inc.affected_services_json = rca.get("affected_services", [inc.affected_service])
     inc.affected_processes_json = rca.get("affected_processes", [])

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, get_default_org
+from backend.app.core.config import get_settings
+from backend.app.core.rate_limiter import get_rate_limiter
 from backend.app.core.rbac import get_current_user, require_permission
 from backend.app.db.models import Organization, SimulationRun, User
 from backend.app.services.simulation_service import simulation_controller
@@ -81,6 +83,17 @@ def start_simulation(
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    limited, retry_s = get_rate_limiter().hit(
+        f"sim:{org.id}:{user.id}",
+        limit=get_settings().rate_limit_sim_per_min,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=429,
+            detail="Simulation control rate limit exceeded; retry shortly.",
+            headers={"Retry-After": str(retry_s)},
+        )
     run = simulation_controller.start(
         db,
         org.id,

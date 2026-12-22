@@ -15,6 +15,8 @@ from ai.provider import get_ai_provider_status
 from ai.pulseql.ast import PulseQLError, PulseQLQuerySpec
 from ai.pulseql.compiler import ENTITY_METADATA, compile_and_execute_pulseql
 from backend.app.api.deps import get_db, get_default_org
+from backend.app.core.config import get_settings
+from backend.app.core.rate_limiter import get_rate_limiter
 from backend.app.core.rbac import get_current_user, require_permission
 from backend.app.db.models import (
     AIActionProposal,
@@ -62,6 +64,17 @@ def execute_pulseql(
     if not payload.query_text and payload.spec is None:
         raise HTTPException(
             status_code=422, detail="Provide either 'query_text' or structured 'spec'."
+        )
+    limited, retry_s = get_rate_limiter().hit(
+        f"pulseql:{org.id}:{user.id}",
+        limit=get_settings().rate_limit_pulseql_per_min,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=429,
+            detail="PulseQL rate limit exceeded for this user; retry shortly.",
+            headers={"Retry-After": str(retry_s)},
         )
     try:
         return compile_and_execute_pulseql(
@@ -113,6 +126,17 @@ def ai_investigate(
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    limited, retry_s = get_rate_limiter().hit(
+        f"ai:{org.id}:{user.id}",
+        limit=get_settings().rate_limit_ai_per_min,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=429,
+            detail="AI investigation rate limit exceeded; retry shortly.",
+            headers={"Retry-After": str(retry_s)},
+        )
     return investigate_question(
         db,
         org_id=org.id,

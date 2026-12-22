@@ -11,6 +11,7 @@ from backend.app.api.v1.router import api_v1_router
 from backend.app.core.config import get_settings
 from backend.app.core.errors import register_exception_handlers
 from backend.app.core.logging import configure_logging
+from backend.app.core.self_telemetry import get_self_telemetry
 from backend.app.core.telemetry import configure_tracing
 
 logger = logging.getLogger("pulsetrace.backend")
@@ -25,7 +26,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="PulseTrace Enterprise API",
-        version="0.1.0",
+        version=settings.pulsetrace_version,
         description=(
             "Control-plane API for PulseTrace Enterprise Operations Intelligence, "
             "CMDB dependency mapping, business process correlation, and auditability."
@@ -35,7 +36,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
@@ -55,6 +56,9 @@ def create_app() -> FastAPI:
         ) as span:
             response = await call_next(request)
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
+            get_self_telemetry().record_api_request(
+                request.url.path, response.status_code, duration_ms
+            )
             span_ctx = span.get_span_context()
             trace_id = format(span_ctx.trace_id, "032x") if span_ctx.is_valid else None
             span_id = format(span_ctx.span_id, "016x") if span_ctx.is_valid else None
@@ -82,7 +86,7 @@ def create_app() -> FastAPI:
     def root() -> dict[str, str]:
         return {
             "service": "PulseTrace Enterprise API",
-            "version": "0.1.0",
+            "version": settings.pulsetrace_version,
             "docs": "/docs",
             "health": "/api/v1/health",
         }

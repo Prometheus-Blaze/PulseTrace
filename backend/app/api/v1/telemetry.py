@@ -20,6 +20,7 @@ from backend.app.adapters.telemetry_store import SpanRecord, TelemetryStore
 from backend.app.api.deps import get_db, get_default_org, get_telemetry_store
 from backend.app.core.config import get_settings
 from backend.app.core.rbac import get_current_user
+from backend.app.core.self_telemetry import get_self_telemetry
 from backend.app.db.models import (
     Alert,
     FaultInjection,
@@ -103,6 +104,7 @@ def ingest_spans(
             )
         )
     accepted = store.write_spans(org.id, records)
+    get_self_telemetry().record_telemetry_ingest(received=len(records), exported=accepted)
     return {"accepted": accepted}
 
 
@@ -122,6 +124,7 @@ async def ingest_otlp_traces(
         max_bytes=get_settings().otlp_max_payload_bytes,
     )
     accepted = store.write_spans(org.id, records) if records else 0
+    get_self_telemetry().record_telemetry_ingest(received=len(records), exported=accepted)
     return {"accepted": accepted, "format": fmt, "partialSuccess": {}}
 
 
@@ -157,6 +160,7 @@ async def ingest_otlp_metrics(
         )
     if samples:
         db.commit()
+    get_self_telemetry().record_telemetry_ingest(received=len(samples), exported=len(samples))
     return {"accepted": len(samples), "format": fmt, "partialSuccess": {}}
 
 
@@ -192,6 +196,7 @@ async def ingest_otlp_logs(
         )
     if logs_in:
         db.commit()
+    get_self_telemetry().record_telemetry_ingest(received=len(logs_in), exported=len(logs_in))
     return {"accepted": len(logs_in), "format": fmt, "partialSuccess": {}}
 
 

@@ -246,14 +246,51 @@ def extract_bearer_token(request: Request, token_q: str | None = None) -> str | 
     return None
 
 
+def extract_session_token(request: Request, token_q: str | None = None) -> tuple[str | None, bool]:
+    """Return `(raw_token, from_cookie)` preferring Authorization header over HttpOnly cookie."""
+    bearer = extract_bearer_token(request, token_q)
+    if bearer:
+        return bearer, False
+    from backend.app.core.config import get_settings
+
+    cookie_val = request.cookies.get(get_settings().auth_cookie_name)
+    if cookie_val:
+        return cookie_val.strip(), True
+    return None, False
+
+
+def _enforce_csrf_and_origin(request: Request) -> None:
+    """Protect cookie-authenticated state-changing requests via double-submit CSRF & Origin."""
+    if request.method.upper() in {"GET", "HEAD", "OPTIONS"}:
+        return
+    from backend.app.core.config import get_settings
+
+    settings = get_settings()
+    origin = request.headers.get("Origin", "").strip()
+    if origin and origin not in settings.cors_origins_list:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Origin '{origin}' is not permitted for cookie-authenticated mutations.",
+        )
+    csrf_cookie = request.cookies.get(settings.auth_csrf_cookie_name, "")
+    csrf_header = request.headers.get("X-CSRF-Token", "")
+    if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing or invalid CSRF token for cookie-authenticated mutation.",
+        )
+
+
 def resolve_authenticated_session(
     request: Request,
     token_q: str | None,
     db: Session,
 ) -> tuple[User, Organization, AuthSession] | None:
-    raw_token = extract_bearer_token(request, token_q)
+    raw_token, from_cookie = extract_session_token(request, token_q)
     if not raw_token:
         return None
+    if from_cookie:
+        _enforce_csrf_and_origin(request)
 
     sess = db.scalar(
         select(AuthSession).where(AuthSession.token_hash == hash_session_token(raw_token))

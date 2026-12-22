@@ -15,6 +15,7 @@ from backend.app.api.v1 import (
     integrations,
     jobs,
     organization,
+    platform,
     problems,
     processes,
     runbooks,
@@ -34,6 +35,7 @@ api_v1_router.include_router(integrations.router)
 api_v1_router.include_router(jobs.router)
 api_v1_router.include_router(telemetry.router)
 api_v1_router.include_router(audit.router)
+api_v1_router.include_router(platform.router)
 api_v1_router.include_router(simulation.router)
 api_v1_router.include_router(faults.router)
 api_v1_router.include_router(incidents.router)

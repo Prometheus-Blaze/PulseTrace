@@ -26,6 +26,7 @@ from ai.pulseql.ast import (
 )
 from ai.pulseql.parser import parse_pulseql
 from backend.app.core.config import get_settings
+from backend.app.core.self_telemetry import get_self_telemetry
 from backend.app.db.models import (
     Alert,
     BusinessProcess,
@@ -848,6 +849,7 @@ def compile_and_execute_pulseql(
 
         rows = [{k: _serialize_val(v) for k, v in dict(r).items()} for r in raw_res]
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        get_self_telemetry().record_pulseql(elapsed_ms, blocked=False)
         qkey = _record_pulseql_audit(
             db,
             org_id=org_id,
@@ -874,6 +876,7 @@ def compile_and_execute_pulseql(
         }
     except PulseQLError as exc:
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        get_self_telemetry().record_pulseql(elapsed_ms, blocked=True)
         _record_pulseql_audit(
             db,
             org_id=org_id,

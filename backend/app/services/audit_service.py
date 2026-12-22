@@ -227,3 +227,52 @@ def verify_audit_chain(
             "production deployments should also replicate audit events to external WORM storage."
         ),
     }
+
+
+def export_audit_ndjson(
+    db: Session,
+    *,
+    organization_id: int,
+) -> tuple[str, dict[str, Any]]:
+    """Export org audit events as NDJSON accompanied by SHA-256 chain manifest."""
+    import json as _json
+
+    stmt = (
+        select(AuditEvent)
+        .where(AuditEvent.organization_id == organization_id)
+        .order_by(AuditEvent.sequence_no, AuditEvent.id)
+    )
+    rows = list(db.scalars(stmt).all())
+    lines = []
+    for r in rows:
+        lines.append(
+            _json.dumps(
+                {
+                    "id": r.id,
+                    "sequence_no": r.sequence_no,
+                    "organization_id": r.organization_id,
+                    "actor_type": r.actor_type,
+                    "actor_id": r.actor_id,
+                    "action": r.action,
+                    "resource_type": r.resource_type,
+                    "resource_id": r.resource_id,
+                    "request_id": r.request_id,
+                    "details_json": r.details_json,
+                    "occurred_at": r.occurred_at.isoformat() if r.occurred_at else None,
+                    "prev_hash": r.prev_hash,
+                    "event_hash": r.event_hash,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+        )
+    ndjson = "\n".join(lines) + ("\n" if lines else "")
+    verify = verify_audit_chain(db, organization_id=organization_id)
+    manifest = {
+        "exported_count": len(rows),
+        "chain_verified": verify["verified"],
+        "latest_sequence_no": verify["latest_sequence_no"],
+        "latest_hash": verify["latest_hash"],
+        "payload_sha256": hashlib.sha256(ndjson.encode("utf-8")).hexdigest(),
+    }
+    return ndjson, manifest
