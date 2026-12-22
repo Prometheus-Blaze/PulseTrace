@@ -11,6 +11,7 @@ PULSEQL_VERSION = "1.0"
 FilterValue = str | int | float | bool | list[str | int | float]
 
 ALLOWED_OPERATORS = frozenset({"=", "!=", ">", ">=", "<", "<=", "CONTAINS", "IN", "NOT_IN"})
+STRING_ONLY_OPERATORS = frozenset({"CONTAINS"})
 
 
 class PulseQLError(ValueError):

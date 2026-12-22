@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import Boolean, DateTime, Float, Integer, asc, desc, func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement
@@ -38,6 +38,8 @@ from backend.app.db.models import (
     PulseQLAuditLog,
     RunbookDocument,
     ScheduledJobRun,
+    TelemetryLogRecord,
+    TelemetryMetricSample,
     TelemetrySpan,
 )
 
@@ -423,6 +425,56 @@ ENTITY_CONFIG: dict[str, dict[str, Any]] = {
         },
         "default_order": "runbook_key",
     },
+    "otlp_metrics": {
+        "model": TelemetryMetricSample,
+        "org_col": TelemetryMetricSample.organization_id,
+        "time_col": TelemetryMetricSample.recorded_at,
+        "default_fields": [
+            "service",
+            "metric_name",
+            "metric_type",
+            "unit",
+            "value",
+            "sample_count",
+            "recorded_at",
+        ],
+        "columns": {
+            "service": TelemetryMetricSample.service_name,
+            "service_name": TelemetryMetricSample.service_name,
+            "metric_name": TelemetryMetricSample.metric_name,
+            "metric_type": TelemetryMetricSample.metric_type,
+            "unit": TelemetryMetricSample.unit,
+            "value": TelemetryMetricSample.value,
+            "sample_count": TelemetryMetricSample.sample_count,
+            "recorded_at": TelemetryMetricSample.recorded_at,
+        },
+        "default_order": "recorded_at",
+    },
+    "otlp_logs": {
+        "model": TelemetryLogRecord,
+        "org_col": TelemetryLogRecord.organization_id,
+        "time_col": TelemetryLogRecord.observed_at,
+        "default_fields": [
+            "service",
+            "severity_text",
+            "severity_number",
+            "trace_id",
+            "span_id",
+            "body",
+            "observed_at",
+        ],
+        "columns": {
+            "service": TelemetryLogRecord.service_name,
+            "service_name": TelemetryLogRecord.service_name,
+            "severity_text": TelemetryLogRecord.severity_text,
+            "severity_number": TelemetryLogRecord.severity_number,
+            "trace_id": TelemetryLogRecord.trace_id,
+            "span_id": TelemetryLogRecord.span_id,
+            "body": TelemetryLogRecord.body,
+            "observed_at": TelemetryLogRecord.observed_at,
+        },
+        "default_order": "observed_at",
+    },
 }
 
 ENTITY_METADATA: dict[str, dict[str, Any]] = {
@@ -435,14 +487,63 @@ ENTITY_METADATA: dict[str, dict[str, Any]] = {
 }
 
 
+def _coerce_typed_value(col: ColumnElement[Any], field: str, op: str, val: Any) -> Any:
+    """Enforce static type compatibility across SQLite & PostgreSQL before execution."""
+    col_type = getattr(col, "type", None)
+
+    if op in {"IN", "NOT_IN"}:
+        if not isinstance(val, list) or not val:
+            raise PulseQLSyntaxError(f"Operator {op} requires a non-empty list operand.")
+        return [_coerce_typed_value(col, field, "=", item) for item in val]
+
+    if isinstance(val, list):
+        raise PulseQLSyntaxError(f"Scalar operator '{op}' does not accept a list value.")
+
+    if isinstance(col_type, (Integer, Float)):
+        if op == "CONTAINS":
+            raise PulseQLSyntaxError(f"Operator CONTAINS is invalid on numeric column '{field}'.")
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise PulseQLSyntaxError(
+                f"Column '{field}' requires a numeric value, got {type(val).__name__}."
+            )
+        return int(val) if isinstance(col_type, Integer) and isinstance(val, int) else float(val)
+
+    if isinstance(col_type, Boolean):
+        if op not in {"=", "!="}:
+            raise PulseQLSyntaxError(
+                f"Boolean column '{field}' supports only '=' or '!=' operators."
+            )
+        if isinstance(val, bool):
+            return val
+        if isinstance(val, str) and val.lower() in {"true", "false"}:
+            return val.lower() == "true"
+        raise PulseQLSyntaxError(f"Column '{field}' requires a boolean operand.")
+
+    if isinstance(col_type, DateTime):
+        if op == "CONTAINS":
+            raise PulseQLSyntaxError(f"Operator CONTAINS is invalid on timestamp column '{field}'.")
+        if isinstance(val, datetime):
+            return val if val.tzinfo else val.replace(tzinfo=UTC)
+        if isinstance(val, str):
+            try:
+                dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+                return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+            except ValueError as exc:
+                raise PulseQLSyntaxError(
+                    f"Timestamp column '{field}' requires valid ISO-8601 datetime string."
+                ) from exc
+        raise PulseQLSyntaxError(f"Timestamp column '{field}' requires ISO-8601 string.")
+
+    # String / Text column
+    return str(val)
+
+
 def _compile_filter_node(node: FilterNode, col_map: dict[str, ColumnElement[Any]]) -> Any:
     if isinstance(node, FilterPredicate):
         col = col_map.get(node.field)
         if col is None:
             raise PulseQLSecurityError(f"Column '{node.field}' is not in the closed allowlist.")
-        val = node.value
-        if node.op in {"IN", "NOT_IN"} and not isinstance(val, list):
-            raise PulseQLSyntaxError(f"Operator {node.op} requires a list operand.")
+        val = _coerce_typed_value(col, node.field, node.op, node.value)
         if node.op == "=":
             return col == val
         if node.op == "!=":

@@ -148,13 +148,35 @@ def investigate_question(
                 f"({row.get('process_code')}) is {row.get('status')}."
             )
         else:
+            label = (
+                row.get("alert_key")
+                or row.get("problem_key")
+                or row.get("trace_id")
+                or row.get("service")
+                or row.get("code")
+                or "record"
+            )
+            detail = (
+                row.get("title")
+                or row.get("operation_name")
+                or row.get("metric_name")
+                or row.get("body")
+                or row.get("status")
+                or str(row)[:120]
+            )
             _add_ev(
                 primary["entity"],
                 str(row.get("service") or row.get("code") or "enterprise"),
-                str(row.get("started_at") or row.get("updated_at") or now_iso),
-                str(row)[:160],
-                "Retrieved via validated PulseQL query.",
+                str(
+                    row.get("last_seen_at")
+                    or row.get("started_at")
+                    or row.get("updated_at")
+                    or now_iso
+                ),
+                str(label),
+                str(detail),
             )
+            observed_facts.append(f"{primary['entity']} {label}: {detail}.")
 
     # Corroborate with recent ChangeRequests and Incidents via PulseQL if asking about degradation
     if svc and primary["entity"] != "changes":

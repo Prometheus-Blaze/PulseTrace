@@ -71,6 +71,10 @@ _ENTITY_ALIASES: dict[str, str] = {
     "problems": "problems",
     "runbook": "runbooks",
     "runbooks": "runbooks",
+    "otlp_metric": "otlp_metrics",
+    "otlp_metrics": "otlp_metrics",
+    "otlp_log": "otlp_logs",
+    "otlp_logs": "otlp_logs",
 }
 
 _TOKEN_SPEC = [
@@ -211,9 +215,15 @@ class _WhereParser:
         if op_upper in {"IN", "NOT_IN"}:
             if self.cur.next()[0] != "LPAREN":
                 raise PulseQLSyntaxError(f"Expected '(' list after {op_upper}.")
+            if self.cur.peek() and self.cur.peek()[0] == "RPAREN":
+                raise PulseQLSyntaxError(f"Empty {op_upper} value list is not allowed.")
             vals: list[str | int | float] = []
             while True:
                 v_tok = self.cur.next()
+                if v_tok[0] in {"LPAREN", "RPAREN", "COMMA", "OP"}:
+                    raise PulseQLSyntaxError(
+                        f"Invalid element '{v_tok[1]}' inside {op_upper} list."
+                    )
                 sc = _parse_scalar(v_tok)
                 if isinstance(sc, bool):
                     sc = str(sc)
@@ -228,6 +238,10 @@ class _WhereParser:
             return FilterPredicate(field=field, op=op_upper, value=vals)  # type: ignore[arg-type]
 
         val_tok = self.cur.next()
+        if val_tok[0] in {"LPAREN", "RPAREN", "COMMA", "OP"}:
+            raise PulseQLSyntaxError(
+                f"Expected scalar literal value after '{field} {op_upper}', got '{val_tok[1]}'."
+            )
         return FilterPredicate(field=field, op=op_upper, value=_parse_scalar(val_tok))  # type: ignore[arg-type]
 
 
@@ -258,6 +272,7 @@ def parse_pulseql(query_text: str) -> PulseQLQuerySpec:
     select_fields: list[str] = []
     aggregations: list[PulseQLAggregation] = []
     if cur.match_kw("SELECT"):
+        before_sel = len(select_fields) + len(aggregations)
         while cur.peek() is not None and cur.peek_upper() not in {
             "WHERE",
             "DURING",
@@ -286,6 +301,8 @@ def parse_pulseql(query_text: str) -> PulseQLQuerySpec:
                 select_fields.append(tok[1])
             if cur.peek() and cur.peek()[0] == "COMMA":
                 cur.next()
+        if len(select_fields) + len(aggregations) == before_sel:
+            raise PulseQLSyntaxError("SELECT clause must name at least one field or aggregation.")
 
     where_node: FilterNode | None = None
     if cur.match_kw("WHERE"):

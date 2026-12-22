@@ -22,6 +22,8 @@ class NLTranslationResult:
     tokens_used: int
     estimated_cost_usd: float
     explanation: str
+    fallback_reason: str | None = None
+    attempts: int = 1
 
 
 _KNOWN_SERVICES = [
@@ -104,22 +106,29 @@ class DeterministicRuleMapper:
         elif any(w in low for w in ("job", "cron", "batch", "schedule")):
             entity = "jobs"
             order_by = "started_at"
-        elif any(w in low for w in ("transaction", "order", "invoice", "purchase", "process")):
-            entity = "transactions"
-            order_by = "started_at"
-        elif any(w in low for w in ("trace", "span", "waterfall")):
-            entity = "traces"
-            order_by = "started_at"
-            if svc:
-                where_pred = FilterPredicate(field="service", op="=", value=svc)
         elif any(w in low for w in ("alert", "inbox")):
             entity = "alerts"
             order_by = "last_seen_at"
             if svc:
                 where_pred = FilterPredicate(field="service", op="=", value=svc)
+        elif any(w in low for w in ("trace", "span", "waterfall")):
+            entity = "traces"
+            order_by = "started_at"
+            if svc:
+                where_pred = FilterPredicate(field="service", op="=", value=svc)
         elif any(w in low for w in ("problem", "recurring", "known error")):
             entity = "problems"
             order_by = "updated_at"
+        elif any(w in low for w in ("incident", "outage")):
+            entity = "incidents"
+            if svc:
+                where_pred = FilterPredicate(field="service", op="=", value=svc)
+        elif any(
+            w in low
+            for w in ("transaction", "purchase order", "invoice", "order-to-cash", "procure-to-pay")
+        ):
+            entity = "transactions"
+            order_by = "started_at"
         elif svc:
             entity = "incidents"
             where_pred = FilterPredicate(field="service", op="=", value=svc)
@@ -169,12 +178,15 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
     system_prompt = (
         "Convert the user query into strict JSON matching PulseQLQuerySpec v1.0 with fields: "
         "version ('1.0'), entity (services|incidents|alerts|traces|logs|metrics|processes|"
-        "transactions|changes|jobs|integrations|problems|runbooks), time_window_minutes "
-        "(1..10080), where, order_by, order_dir (ASC|DESC), limit (<=500). Output JSON only."
+        "transactions|changes|jobs|integrations|problems|runbooks|otlp_metrics|otlp_logs), "
+        "time_window_minutes (1..10080), where, order_by, order_dir (ASC|DESC), limit (<=500). "
+        "Output JSON only."
     )
 
+    fallback_reason = "unsupported_provider"
+    attempts_made = 0
     if s.ai_provider in {"openai", "openai_compatible"}:
-        endpoint = "https://api.openai.com/v1/chat/completions"
+        endpoint = s.ai_base_url or "https://api.openai.com/v1/chat/completions"
         headers = {
             "Authorization": f"Bearer {s.ai_api_key}",
             "Content-Type": "application/json",
@@ -189,7 +201,8 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
             "max_tokens": 500,
             "temperature": 0.0,
         }
-        for _attempt in range(2):
+        for attempt in range(1, 3):
+            attempts_made = attempt
             try:
                 resp = httpx.post(
                     endpoint,
@@ -197,13 +210,26 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
                     json=body,
                     timeout=s.ai_timeout_seconds,
                 )
+                if resp.status_code in {401, 403}:
+                    fallback_reason = f"auth_failed_http_{resp.status_code}"
+                    break
+                if resp.status_code == 429:
+                    fallback_reason = "rate_limited_http_429"
+                    continue
+                if resp.status_code >= 500:
+                    fallback_reason = f"upstream_http_{resp.status_code}"
+                    continue
                 resp.raise_for_status()
                 payload = resp.json()
                 raw_json = payload["choices"][0]["message"]["content"]
                 spec = PulseQLQuerySpec.model_validate(json.loads(raw_json))
                 usage = payload.get("usage", {})
-                tokens = int(usage.get("total_tokens", 0))
-                est_cost = round(tokens * 0.000002, 6)
+                prompt_toks = int(usage.get("prompt_tokens", 0))
+                comp_toks = int(usage.get("completion_tokens", 0))
+                tokens = int(usage.get("total_tokens", prompt_toks + comp_toks))
+                est_cost = round(prompt_toks * 0.0000015 + comp_toks * 0.000006, 6)
+                if est_cost == 0.0 and tokens > 0:
+                    est_cost = round(tokens * 0.000002, 6)
                 return NLTranslationResult(
                     spec=spec,
                     provider=s.ai_provider,
@@ -212,10 +238,23 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
                     tokens_used=tokens,
                     estimated_cost_usd=est_cost,
                     explanation=(
-                        "Translated via configured backend LLM provider and validated via PulseQL."
+                        f"Translated via '{s.ai_provider}' (attempt {attempt}) "
+                        "and validated cleanly via PulseQL."
                     ),
+                    fallback_reason=None,
+                    attempts=attempt,
                 )
-            except (httpx.HTTPError, KeyError, ValueError, json.JSONDecodeError):
+            except httpx.TimeoutException:
+                fallback_reason = "timeout"
+                continue
+            except httpx.HTTPStatusError as exc:
+                fallback_reason = f"http_status_{exc.response.status_code}"
+                break
+            except httpx.HTTPError:
+                fallback_reason = "network_error"
+                continue
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                fallback_reason = "malformed_model_output"
                 continue
 
     fallback = DeterministicRuleMapper().translate(question)
@@ -227,7 +266,9 @@ def translate_nl_to_pulseql(question: str) -> NLTranslationResult:
         tokens_used=0,
         estimated_cost_usd=0.0,
         explanation=(
-            f"External provider '{s.ai_provider}' call failed or timed out; safely fell back to "
-            "deterministic non-LLM PulseQL mapping."
+            f"External provider '{s.ai_provider}' fell back ({fallback_reason}) after "
+            f"{attempts_made} attempt(s); mapped deterministically into validated PulseQL."
         ),
+        fallback_reason=fallback_reason,
+        attempts=attempts_made,
     )
