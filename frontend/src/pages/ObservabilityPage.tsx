@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
+import { Activity, FileText, Gauge } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
+import { ErrorBanner, KpiCard, PageHeader, Panel, StatusBadge, formatTime } from "../components/ui";
 import {
   API_BASE,
   api,
   getStoredToken,
+  type OtlpLogRecordItem,
+  type OtlpMetricSampleItem,
+  type ServiceMetricSummary,
+  type SpanItem,
   type TelemetryMetricsResponse,
   type TelemetryTimeseriesBucket,
 } from "../lib/api";
@@ -22,70 +28,106 @@ function TimeseriesChart({
   unit: string;
   color: string;
 }) {
-  const width = 520;
-  const height = 160;
-  const pad = 28;
+  const width = 560;
+  const height = 180;
+  const padLeft = 42;
+  const padRight = 18;
+  const padTop = 18;
+  const padBottom = 28;
   const values = buckets.map((b) => Number(b[metric] ?? 0));
   const maxVal = Math.max(...values, 1);
+  const innerW = width - padLeft - padRight;
+  const innerH = height - padTop - padBottom;
 
   const points = buckets
     .map((b, idx) => {
       const x =
         buckets.length === 1
-          ? width / 2
-          : pad + (idx / Math.max(buckets.length - 1, 1)) * (width - pad * 2);
-      const y = height - pad - (Number(b[metric] ?? 0) / maxVal) * (height - pad * 2);
+          ? padLeft + innerW / 2
+          : padLeft + (idx / Math.max(buckets.length - 1, 1)) * innerW;
+      const y = height - padBottom - (Number(b[metric] ?? 0) / maxVal) * innerH;
       return `${x},${y}`;
     })
     .join(" ");
 
   return (
-    <div
-      className="rounded border p-3"
-      style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
-    >
-      <div className="mb-2 flex items-baseline justify-between text-sm">
+    <div className="pt-subcard p-3.5">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-[13.5px]">
         <span className="font-semibold">{title}</span>
-        <span className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
+        <span className="font-mono text-[12px] tabular-nums" style={{ color: "var(--pt-text-muted)" }}>
           max: {maxVal.toFixed(1)} {unit} · {buckets.length} buckets
         </span>
       </div>
       {buckets.length === 0 ? (
         <div
-          className="flex h-36 items-center justify-center text-sm"
+          className="flex h-44 items-center justify-center text-[13px]"
           style={{ color: "var(--pt-text-muted)" }}
         >
           No telemetry spans recorded in selected window.
         </div>
       ) : (
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-44 w-full">
-          <line x1={pad} y1={height - pad} x2={width - pad} y2={height - pad} stroke="currentColor" opacity={0.2} />
-          <line x1={pad} y1={pad} x2={pad} y2={height - pad} stroke="currentColor" opacity={0.2} />
-          <text x={4} y={pad + 5} fontSize="14" fill="currentColor" opacity={0.75}>
-            {maxVal.toFixed(0)}
-          </text>
-          <text x={4} y={height - pad} fontSize="14" fill="currentColor" opacity={0.75}>
-            0
-          </text>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="block h-44 w-full"
+          role="img"
+          aria-label={`${title} time-series chart in ${unit}`}
+        >
+          {[0, 0.5, 1].map((frac) => {
+            const y = height - padBottom - frac * innerH;
+            return (
+              <g key={frac}>
+                <line
+                  x1={padLeft}
+                  y1={y}
+                  x2={width - padRight}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeOpacity={frac === 0 ? 0.35 : 0.14}
+                  strokeDasharray={frac === 0 ? undefined : "4 4"}
+                />
+                <text
+                  x={padLeft - 8}
+                  y={y + 4}
+                  textAnchor="end"
+                  fontSize="11"
+                  fill="currentColor"
+                  opacity={0.78}
+                >
+                  {(maxVal * frac).toFixed(0)}
+                </text>
+              </g>
+            );
+          })}
           <polyline fill="none" stroke={color} strokeWidth="2.5" points={points} />
           {buckets.map((b, idx) => {
             const x =
               buckets.length === 1
-                ? width / 2
-                : pad + (idx / Math.max(buckets.length - 1, 1)) * (width - pad * 2);
-            const y = height - pad - (Number(b[metric] ?? 0) / maxVal) * (height - pad * 2);
+                ? padLeft + innerW / 2
+                : padLeft + (idx / Math.max(buckets.length - 1, 1)) * innerW;
+            const y = height - padBottom - (Number(b[metric] ?? 0) / maxVal) * innerH;
             return <circle key={b.timestamp} cx={x} cy={y} r="3.5" fill={color} />;
           })}
-          {buckets.length > 0 ? (
+          {buckets.length === 1 ? (
+            <text
+              x={padLeft + innerW / 2}
+              y={height - 7}
+              textAnchor="middle"
+              fontSize="11"
+              fill="currentColor"
+              opacity={0.78}
+            >
+              {formatTime(buckets[0].timestamp)}
+            </text>
+          ) : (
             <>
-              <text x={pad} y={height - 6} fontSize="13" fill="currentColor" opacity={0.75}>
+              <text x={padLeft} y={height - 7} fontSize="11" fill="currentColor" opacity={0.78}>
                 {formatTime(buckets[0].timestamp)}
               </text>
-              <text x={width - pad} y={height - 6} textAnchor="end" fontSize="13" fill="currentColor" opacity={0.75}>
+              <text x={width - padRight} y={height - 7} textAnchor="end" fontSize="11" fill="currentColor" opacity={0.78}>
                 {formatTime(buckets[buckets.length - 1].timestamp)}
               </text>
             </>
-          ) : null}
+          )}
         </svg>
       )}
     </div>
@@ -107,7 +149,7 @@ export function ObservabilityPage() {
 
   const spansQuery = useQuery({
     queryKey: ["recent-spans", serviceFilter],
-    queryFn: () => api.recentSpans(serviceFilter || undefined, 40),
+    queryFn: () => api.recentSpans(serviceFilter || undefined, 100),
     refetchInterval: 5000,
   });
 
@@ -126,6 +168,7 @@ export function ObservabilityPage() {
   useEffect(() => {
     if (serviceFilter) {
       setSseConnected(false);
+      setSseData(null);
       return;
     }
     const tok = getStoredToken();
@@ -141,116 +184,353 @@ export function ObservabilityPage() {
       }
     };
     es.onerror = () => setSseConnected(false);
-    return () => es.close();
+    return () => {
+      es.close();
+      setSseConnected(false);
+    };
   }, [windowMinutes, serviceFilter]);
 
   const metrics = (!serviceFilter && sseData) || metricsQuery.data;
   const services = metrics?.services ?? [];
   const buckets = metrics?.timeseries ?? [];
-  const knownServices = Array.from(
-    new Set([
-      ...services.map((s) => s.service_name),
-      ...(otlpMetricsQuery.data ?? []).map((m) => m.service_name),
-      ...(otlpLogsQuery.data ?? []).map((l) => l.service_name),
-    ])
-  ).sort();
+
+  const knownServices = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...services.map((s) => s.service_name),
+          ...(otlpMetricsQuery.data ?? []).map((m) => m.service_name),
+          ...(otlpLogsQuery.data ?? []).map((l) => l.service_name),
+        ])
+      ).sort(),
+    [services, otlpMetricsQuery.data, otlpLogsQuery.data]
+  );
+
+  const serviceCols: DataTableColumn<ServiceMetricSummary>[] = [
+    {
+      key: "service_name",
+      header: "Service",
+      minWidth: 185,
+      sortValue: (s) => s.service_name,
+      render: (s) => <span className="font-mono font-semibold">{s.service_name}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      minWidth: 130,
+      sortValue: (s) => s.status,
+      render: (s) => <StatusBadge status={s.status} />,
+    },
+    {
+      key: "span_count",
+      header: "Spans",
+      align: "right",
+      minWidth: 95,
+      sortValue: (s) => s.span_count,
+      render: (s) => <span className="font-mono tabular-nums">{s.span_count}</span>,
+    },
+    {
+      key: "throughput_rpm",
+      header: "Throughput",
+      align: "right",
+      minWidth: 115,
+      sortValue: (s) => s.throughput_rpm,
+      render: (s) => <span className="font-mono tabular-nums">{s.throughput_rpm} rpm</span>,
+    },
+    {
+      key: "p50_ms",
+      header: "p50",
+      align: "right",
+      minWidth: 95,
+      sortValue: (s) => s.p50_ms,
+      render: (s) => <span className="font-mono tabular-nums">{s.p50_ms} ms</span>,
+    },
+    {
+      key: "p95_ms",
+      header: "p95",
+      align: "right",
+      minWidth: 95,
+      sortValue: (s) => s.p95_ms,
+      render: (s) => <span className="font-mono font-semibold tabular-nums">{s.p95_ms} ms</span>,
+    },
+    {
+      key: "p99_ms",
+      header: "p99",
+      align: "right",
+      minWidth: 95,
+      sortValue: (s) => s.p99_ms ?? -1,
+      render: (s) => <span className="font-mono tabular-nums">{s.p99_ms ?? "—"}</span>,
+    },
+    {
+      key: "error_rate",
+      header: "Error Rate",
+      align: "right",
+      minWidth: 105,
+      sortValue: (s) => s.error_rate,
+      render: (s) => (
+        <span
+          className="font-mono tabular-nums"
+          style={{ color: s.error_rate > 0 ? "var(--pt-err)" : undefined }}
+        >
+          {(s.error_rate * 100).toFixed(1)}%
+        </span>
+      ),
+    },
+  ];
+
+  const spanCols: DataTableColumn<SpanItem>[] = [
+    {
+      key: "started_at",
+      header: "Time",
+      minWidth: 165,
+      sortValue: (sp) => sp.started_at,
+      render: (sp) => <span className="font-mono text-[12px]">{formatTime(sp.started_at)}</span>,
+    },
+    {
+      key: "service_name",
+      header: "Service",
+      minWidth: 165,
+      sortValue: (sp) => sp.service_name,
+      render: (sp) => <span className="font-mono font-medium">{sp.service_name}</span>,
+    },
+    {
+      key: "operation_name",
+      header: "Operation",
+      minWidth: 230,
+      sortValue: (sp) => sp.operation_name,
+      render: (sp) => sp.operation_name,
+    },
+    {
+      key: "duration_ms",
+      header: "Duration",
+      align: "right",
+      minWidth: 105,
+      sortValue: (sp) => sp.duration_ms,
+      render: (sp) => <span className="font-mono tabular-nums">{sp.duration_ms.toFixed(1)} ms</span>,
+    },
+    {
+      key: "status_code",
+      header: "Status",
+      minWidth: 110,
+      sortValue: (sp) => sp.status_code,
+      render: (sp) => <StatusBadge status={sp.status_code} />,
+    },
+    {
+      key: "trace_id",
+      header: "Trace ID",
+      minWidth: 155,
+      render: (sp) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {sp.trace_id.slice(0, 16)}…
+        </span>
+      ),
+    },
+  ];
+
+  const metricCols: DataTableColumn<OtlpMetricSampleItem>[] = [
+    {
+      key: "recorded_at",
+      header: "Time",
+      minWidth: 165,
+      sortValue: (m) => m.recorded_at,
+      render: (m) => <span className="font-mono text-[12px]">{formatTime(m.recorded_at)}</span>,
+    },
+    {
+      key: "service_name",
+      header: "Service",
+      minWidth: 165,
+      sortValue: (m) => m.service_name,
+      render: (m) => <span className="font-mono font-semibold">{m.service_name}</span>,
+    },
+    {
+      key: "metric_name",
+      header: "Metric Name",
+      minWidth: 220,
+      sortValue: (m) => m.metric_name,
+      render: (m) => <span className="font-mono">{m.metric_name}</span>,
+    },
+    {
+      key: "metric_type",
+      header: "Type",
+      minWidth: 105,
+      render: (m) => <span className="font-mono text-[12px] uppercase">{m.metric_type}</span>,
+    },
+    {
+      key: "value",
+      header: "Value",
+      align: "right",
+      minWidth: 115,
+      sortValue: (m) => m.value,
+      render: (m) => (
+        <span className="font-mono font-semibold tabular-nums">
+          {m.value} {m.unit !== "1" ? m.unit : ""}
+        </span>
+      ),
+    },
+    {
+      key: "sample_count",
+      header: "Samples",
+      align: "right",
+      minWidth: 95,
+      render: (m) => <span className="font-mono tabular-nums">{m.sample_count ?? "—"}</span>,
+    },
+    {
+      key: "attributes",
+      header: "Attributes",
+      minWidth: 200,
+      render: (m) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {JSON.stringify(m.attributes)}
+        </span>
+      ),
+    },
+  ];
+
+  const logCols: DataTableColumn<OtlpLogRecordItem>[] = [
+    {
+      key: "observed_at",
+      header: "Observed",
+      minWidth: 165,
+      sortValue: (lg) => lg.observed_at,
+      render: (lg) => <span className="font-mono text-[12px]">{formatTime(lg.observed_at)}</span>,
+    },
+    {
+      key: "service_name",
+      header: "Service",
+      minWidth: 165,
+      sortValue: (lg) => lg.service_name,
+      render: (lg) => <span className="font-mono font-semibold">{lg.service_name}</span>,
+    },
+    {
+      key: "severity",
+      header: "Severity",
+      minWidth: 120,
+      sortValue: (lg) => lg.severity_text,
+      render: (lg) => (
+        <StatusBadge
+          status={lg.severity_text === "ERROR" || lg.severity_text === "FATAL" ? "CRITICAL" : "OK"}
+        />
+      ),
+    },
+    {
+      key: "body",
+      header: "Log Body",
+      minWidth: 280,
+      render: (lg) => lg.body,
+    },
+    {
+      key: "trace_id",
+      header: "Trace Correlation",
+      minWidth: 155,
+      render: (lg) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {lg.trace_id ? `${lg.trace_id.slice(0, 16)}…` : "untraced"}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold font-semibold tracking-tight">
-            Real-Time Observability Explorer
-          </h1>
-          <p className="mt-0.5 text-base" style={{ color: "var(--pt-text-muted)" }}>
-            Unified OpenTelemetry spans, OTLP counters/histograms, trace-correlated logs, and streaming percentiles.
-          </p>
-        </div>
+      <PageHeader
+        title="Real-Time Observability Explorer"
+        subtitle="Unified OpenTelemetry spans, OTLP counters/histograms, trace-correlated logs, and streaming percentiles."
+        actions={
+          <>
+            <StatusBadge status={sseConnected ? "LIVE" : "OPERATIONAL"} />
+            <select
+              value={serviceFilter}
+              onChange={(e) => setServiceFilter(e.target.value)}
+              className="pt-select w-auto min-w-[165px]"
+              aria-label="Filter by Service"
+            >
+              <option value="">All Services</option>
+              {knownServices.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <div className="flex overflow-hidden rounded border" style={{ borderColor: "var(--pt-border)" }}>
+              {[5, 15, 60, 240].map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setWindowMinutes(w)}
+                  className="cursor-pointer px-2.5 py-1.5 font-mono text-[12.5px] font-semibold"
+                  style={{
+                    backgroundColor:
+                      windowMinutes === w ? "var(--pt-accent-soft)" : "var(--pt-surface)",
+                    color: windowMinutes === w ? "var(--pt-accent)" : "var(--pt-text-secondary)",
+                  }}
+                >
+                  {w >= 60 ? `${w / 60}h` : `${w}m`}
+                </button>
+              ))}
+            </div>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <StatusBadge status={sseConnected ? "LIVE" : "OPERATIONAL"} />
-          <select
-            value={serviceFilter}
-            onChange={(e) => setServiceFilter(e.target.value)}
-            className="rounded border px-2.5 py-1.5 text-sm"
-            style={{ backgroundColor: "var(--pt-surface)", borderColor: "var(--pt-border)" }}
-            aria-label="Filter by Service"
-          >
-            <option value="">All Services</option>
-            {knownServices.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          {[5, 15, 60, 240].map((w) => (
+      <div
+        role="tablist"
+        aria-label="Observability telemetry signals"
+        className="flex flex-wrap gap-2 border-b pb-3"
+        style={{ borderColor: "var(--pt-border)" }}
+      >
+        {[
+          { id: "traces" as const, label: `Spans & Service Latency (${metrics?.total_spans ?? 0})`, Icon: Activity },
+          { id: "otlp_metrics" as const, label: `OTLP Native Metrics (${(otlpMetricsQuery.data ?? []).length})`, Icon: Gauge },
+          { id: "otlp_logs" as const, label: `OTLP Structured Logs (${(otlpLogsQuery.data ?? []).length})`, Icon: FileText },
+        ].map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
             <button
-              key={w}
+              key={id}
               type="button"
-              onClick={() => setWindowMinutes(w)}
-              className="rounded border px-2.5 py-1.5 font-mono text-sm"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(id)}
+              className="pt-btn pt-btn-sm"
               style={{
-                borderColor: windowMinutes === w ? "var(--pt-accent)" : "var(--pt-border)",
-                backgroundColor: windowMinutes === w ? "var(--pt-accent-soft)" : "var(--pt-surface)",
+                backgroundColor: active ? "var(--pt-accent-soft)" : "var(--pt-surface)",
+                borderColor: active ? "var(--pt-accent)" : "var(--pt-border)",
+                color: active ? "var(--pt-accent)" : "var(--pt-text)",
               }}
             >
-              {w >= 60 ? `${w / 60}h` : `${w}m`}
+              <Icon size={14} aria-hidden="true" />
+              {label}
             </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-b pb-3" style={{ borderColor: "var(--pt-border)" }}>
-        {[
-          { id: "traces" as const, label: `Spans & Service Latency (${metrics?.total_spans ?? 0})` },
-          { id: "otlp_metrics" as const, label: `OTLP Native Metrics (${(otlpMetricsQuery.data ?? []).length})` },
-          { id: "otlp_logs" as const, label: `OTLP Structured Logs (${(otlpLogsQuery.data ?? []).length})` },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className="rounded border px-3 py-1.5 text-sm font-semibold"
-            style={{
-              borderColor: activeTab === tab.id ? "var(--pt-accent)" : "var(--pt-border)",
-              backgroundColor: activeTab === tab.id ? "var(--pt-accent-soft)" : "var(--pt-surface)",
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+          );
+        })}
       </div>
 
       {metricsQuery.error ? <ErrorBanner message={(metricsQuery.error as Error).message} /> : null}
 
       {activeTab === "traces" ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-            {[
-              { label: "Total Spans", value: metrics?.total_spans ?? 0 },
-              { label: "Throughput", value: `${metrics?.throughput_rpm ?? 0} rpm` },
-              { label: "p50 Latency", value: `${metrics?.p50_ms ?? 0} ms` },
-              { label: "p95 Latency", value: `${metrics?.p95_ms ?? 0} ms` },
-              {
-                label: "p99 Latency",
-                value:
-                  metrics?.p99_ms !== null && metrics?.p99_ms !== undefined
-                    ? `${metrics.p99_ms} ms`
-                    : "—",
-              },
-              { label: "Error Rate", value: `${((metrics?.error_rate ?? 0) * 100).toFixed(1)}%` },
-            ].map((kpi) => (
-              <div
-                key={kpi.label}
-                className="rounded-md border px-3 py-2.5"
-                style={{ backgroundColor: "var(--pt-surface)", borderColor: "var(--pt-border)" }}
-              >
-                <div className="text-sm uppercase" style={{ color: "var(--pt-text-muted)" }}>
-                  {kpi.label}
-                </div>
-                <div className="mt-1 font-mono text-lg font-semibold">{kpi.value}</div>
-              </div>
-            ))}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <KpiCard label="Total Spans" value={metrics?.total_spans ?? 0} />
+            <KpiCard label="Throughput" value={`${metrics?.throughput_rpm ?? 0} rpm`} />
+            <KpiCard label="p50 Latency" value={`${metrics?.p50_ms ?? 0} ms`} />
+            <KpiCard
+              label="p95 Latency"
+              value={`${metrics?.p95_ms ?? 0} ms`}
+              tone={(metrics?.p95_ms ?? 0) > 450 ? "warn" : "neutral"}
+            />
+            <KpiCard
+              label="p99 Latency"
+              value={
+                metrics?.p99_ms !== null && metrics?.p99_ms !== undefined
+                  ? `${metrics.p99_ms} ms`
+                  : "—"
+              }
+            />
+            <KpiCard
+              label="Error Rate"
+              value={`${((metrics?.error_rate ?? 0) * 100).toFixed(1)}%`}
+              tone={(metrics?.error_rate ?? 0) > 0 ? "err" : "ok"}
+            />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -264,76 +544,40 @@ export function ObservabilityPage() {
             <TimeseriesChart
               buckets={buckets}
               metric="request_count"
-              title="Request Throughput per Minute Bucket"
+              title="Request Throughput per Bucket"
               unit="req"
               color="#10b981"
             />
           </div>
 
           <Panel title="Service Telemetry Breakdown" subtitle={`Window: last ${windowMinutes} minutes`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                    <th className="py-2 pr-3">Service</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3">Spans</th>
-                    <th className="py-2 pr-3">Throughput</th>
-                    <th className="py-2 pr-3">p50</th>
-                    <th className="py-2 pr-3">p95</th>
-                    <th className="py-2 pr-3">p99</th>
-                    <th className="py-2">Error Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {services.map((s) => (
-                    <tr key={s.service_name} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                      <td className="py-2 pr-3 font-mono font-medium">{s.service_name}</td>
-                      <td className="py-2 pr-3">
-                        <StatusBadge status={s.status} />
-                      </td>
-                      <td className="py-2 pr-3 font-mono">{s.span_count}</td>
-                      <td className="py-2 pr-3 font-mono">{s.throughput_rpm} rpm</td>
-                      <td className="py-2 pr-3 font-mono">{s.p50_ms} ms</td>
-                      <td className="py-2 pr-3 font-mono">{s.p95_ms} ms</td>
-                      <td className="py-2 pr-3 font-mono">{s.p99_ms ?? "—"}</td>
-                      <td className="py-2 font-mono">{(s.error_rate * 100).toFixed(1)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              data={services}
+              columns={serviceCols}
+              rowKey={(s) => s.service_name}
+              searchPlaceholder="Search services..."
+              searchText={(s) => `${s.service_name} ${s.status}`}
+              pageSize={10}
+              defaultSortKey="p95_ms"
+              defaultSortDir="desc"
+              emptyTitle="No service metrics recorded yet"
+              ariaLabel="Service Telemetry Breakdown"
+            />
           </Panel>
 
-          <Panel title="Recent Distributed Spans" subtitle="Click service filter above to isolate a component">
-            <div className="max-h-72 overflow-y-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                    <th className="py-1.5 pr-3">Time</th>
-                    <th className="py-1.5 pr-3">Service</th>
-                    <th className="py-1.5 pr-3">Operation</th>
-                    <th className="py-1.5 pr-3">Duration</th>
-                    <th className="py-1.5 pr-3">Status</th>
-                    <th className="py-1.5">Trace ID</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(spansQuery.data ?? []).map((sp) => (
-                    <tr key={sp.span_id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                      <td className="py-1.5 pr-3 font-mono text-xs">{formatTime(sp.started_at)}</td>
-                      <td className="py-1.5 pr-3 font-mono">{sp.service_name}</td>
-                      <td className="py-1.5 pr-3">{sp.operation_name}</td>
-                      <td className="py-1.5 pr-3 font-mono">{sp.duration_ms.toFixed(1)} ms</td>
-                      <td className="py-1.5 pr-3">
-                        <StatusBadge status={sp.status_code} />
-                      </td>
-                      <td className="py-1.5 font-mono text-xs">{sp.trace_id.slice(0, 16)}…</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <Panel title="Recent Distributed Spans" subtitle="Full document flow — sortable and paginated">
+            <DataTable
+              data={spansQuery.data ?? []}
+              columns={spanCols}
+              rowKey={(sp) => `${sp.span_id}-${sp.operation_name}`}
+              searchPlaceholder="Filter spans by service, operation, or trace ID..."
+              searchText={(sp) => `${sp.service_name} ${sp.operation_name} ${sp.trace_id} ${sp.status_code}`}
+              pageSize={15}
+              defaultSortKey="started_at"
+              defaultSortDir="desc"
+              emptyTitle="No spans recorded in selected window"
+              ariaLabel="Recent Distributed Spans"
+            />
           </Panel>
         </>
       ) : null}
@@ -343,44 +587,17 @@ export function ObservabilityPage() {
           title="Ingested OTLP/HTTP Native Metrics"
           subtitle="Counters, gauges, and histograms exported to /api/v1/telemetry/otlp/v1/metrics"
         >
-          {(otlpMetricsQuery.data ?? []).length === 0 ? (
-            <div className="py-6 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
-              No external OTLP metric samples received yet. Run scripts/independent_otel_app.py to stream SDK metrics.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                    <th className="py-2 pr-3">Time</th>
-                    <th className="py-2 pr-3">Service</th>
-                    <th className="py-2 pr-3">Metric Name</th>
-                    <th className="py-2 pr-3">Type</th>
-                    <th className="py-2 pr-3">Value</th>
-                    <th className="py-2 pr-3">Samples</th>
-                    <th className="py-2">Attributes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(otlpMetricsQuery.data ?? []).map((m) => (
-                    <tr key={m.id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                      <td className="py-1.5 pr-3 font-mono text-xs">{formatTime(m.recorded_at)}</td>
-                      <td className="py-1.5 pr-3 font-mono font-medium">{m.service_name}</td>
-                      <td className="py-1.5 pr-3 font-mono">{m.metric_name}</td>
-                      <td className="py-1.5 pr-3 font-mono text-xs uppercase">{m.metric_type}</td>
-                      <td className="py-1.5 pr-3 font-mono font-semibold">
-                        {m.value} {m.unit !== "1" ? m.unit : ""}
-                      </td>
-                      <td className="py-1.5 pr-3 font-mono">{m.sample_count ?? "—"}</td>
-                      <td className="py-1.5 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                        {JSON.stringify(m.attributes)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DataTable
+            data={otlpMetricsQuery.data ?? []}
+            columns={metricCols}
+            rowKey={(m) => String(m.id)}
+            searchPlaceholder="Search metrics by service or name..."
+            searchText={(m) => `${m.service_name} ${m.metric_name} ${m.metric_type}`}
+            pageSize={15}
+            emptyTitle="No external OTLP metric samples received yet"
+            emptyDescription="Run scripts/independent_otel_app.py to stream official OpenTelemetry SDK metrics."
+            ariaLabel="OTLP Native Metrics"
+          />
         </Panel>
       ) : null}
 
@@ -389,40 +606,17 @@ export function ObservabilityPage() {
           title="Ingested OTLP/HTTP Structured Logs"
           subtitle="Trace-correlated external application logs from /api/v1/telemetry/otlp/v1/logs"
         >
-          {(otlpLogsQuery.data ?? []).length === 0 ? (
-            <div className="py-6 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
-              No external OTLP logs received yet. Run scripts/independent_otel_app.py to stream SDK logs.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                    <th className="py-2 pr-3">Observed</th>
-                    <th className="py-2 pr-3">Service</th>
-                    <th className="py-2 pr-3">Severity</th>
-                    <th className="py-2 pr-3">Body</th>
-                    <th className="py-2">Trace / Span Correlation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(otlpLogsQuery.data ?? []).map((lg) => (
-                    <tr key={lg.id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                      <td className="py-1.5 pr-3 font-mono text-xs">{formatTime(lg.observed_at)}</td>
-                      <td className="py-1.5 pr-3 font-mono font-medium">{lg.service_name}</td>
-                      <td className="py-1.5 pr-3">
-                        <StatusBadge status={lg.severity_text === "ERROR" || lg.severity_text === "FATAL" ? "CRITICAL" : "OK"} />
-                      </td>
-                      <td className="py-1.5 pr-3">{lg.body}</td>
-                      <td className="py-1.5 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                        {lg.trace_id ? `${lg.trace_id.slice(0, 16)}…` : "untraced"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DataTable
+            data={otlpLogsQuery.data ?? []}
+            columns={logCols}
+            rowKey={(lg) => String(lg.id)}
+            searchPlaceholder="Search logs by service, severity, or message..."
+            searchText={(lg) => `${lg.service_name} ${lg.severity_text} ${lg.body} ${lg.trace_id ?? ""}`}
+            pageSize={15}
+            emptyTitle="No external OTLP logs received yet"
+            emptyDescription="Run scripts/independent_otel_app.py to stream official OpenTelemetry SDK logs."
+            ariaLabel="OTLP Structured Logs"
+          />
         </Panel>
       ) : null}
     </div>

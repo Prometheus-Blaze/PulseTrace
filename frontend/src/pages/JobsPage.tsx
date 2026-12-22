@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
-import { api } from "../lib/api";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
+import { PageHeader, Panel, StatusBadge, formatTime } from "../components/ui";
+import { api, type JobRunItem } from "../lib/api";
 
 export function JobsPage() {
   const jobsQuery = useQuery({
@@ -11,59 +12,90 @@ export function JobsPage() {
 
   const rows = jobsQuery.data ?? [];
 
+  const cols: DataTableColumn<JobRunItem>[] = [
+    {
+      key: "job_run_id",
+      header: "Run ID",
+      minWidth: 165,
+      sortValue: (r) => r.job_run_id,
+      render: (r) => <span className="font-mono font-semibold">{r.job_run_id}</span>,
+    },
+    {
+      key: "job_code",
+      header: "Job Code",
+      minWidth: 185,
+      sortValue: (r) => r.job_code,
+      render: (r) => <span className="font-mono">{r.job_code}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      minWidth: 125,
+      sortValue: (r) => r.status,
+      render: (r) => <StatusBadge status={r.status} />,
+    },
+    {
+      key: "duration_ms",
+      header: "Duration",
+      align: "right",
+      minWidth: 115,
+      sortValue: (r) => r.duration_ms ?? -1,
+      render: (r) => (
+        <span className="font-mono tabular-nums">
+          {r.duration_ms !== null ? `${r.duration_ms.toFixed(1)} ms` : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "started_at",
+      header: "Started",
+      minWidth: 165,
+      sortValue: (r) => r.started_at,
+      render: (r) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {formatTime(r.started_at)}
+        </span>
+      ),
+    },
+    {
+      key: "details",
+      header: "Details / Error",
+      minWidth: 260,
+      render: (r) => (
+        <span
+          className="block max-w-[340px] truncate font-mono text-[12px]"
+          style={{ color: r.error_message ? "var(--pt-err)" : "var(--pt-text-muted)" }}
+          title={r.error_message ?? JSON.stringify(r.summary_json)}
+        >
+          {r.error_message ?? JSON.stringify(r.summary_json)}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-3xl font-bold font-semibold tracking-tight">Scheduled Jobs &amp; Batch History</h1>
-        <p className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-          Execution telemetry from Job Scheduler (R2R close sweeps, outbox flush, and inventory reorder scans).
-        </p>
-      </div>
-
-      {jobsQuery.error ? <ErrorBanner message={(jobsQuery.error as Error).message} /> : null}
+      <PageHeader
+        title="Scheduled Jobs & Batch History"
+        subtitle="Execution telemetry from Job Scheduler (R2R close sweeps, outbox flush, and inventory reorder scans)."
+      />
 
       <Panel title="Job Runs" subtitle={`${rows.length} recorded run(s)`}>
-        {rows.length === 0 ? (
-          <div className="py-6 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
-            No batch job executions recorded yet. Trigger a job with{" "}
-            <code className="font-mono">--group r2r --generate-demo</code>.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                  <th className="py-2 pr-3 font-medium">Run ID</th>
-                  <th className="py-2 pr-3 font-medium">Job Code</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 pr-3 font-medium">Duration</th>
-                  <th className="py-2 pr-3 font-medium">Started</th>
-                  <th className="py-2 font-medium">Details / Error</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.job_run_id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                    <td className="py-2 pr-3 font-mono font-medium">{r.job_run_id}</td>
-                    <td className="py-2 pr-3 font-mono">{r.job_code}</td>
-                    <td className="py-2 pr-3">
-                      <StatusBadge status={r.status} />
-                    </td>
-                    <td className="py-2 pr-3 font-mono">
-                      {r.duration_ms !== null ? `${r.duration_ms.toFixed(1)} ms` : "—"}
-                    </td>
-                    <td className="py-2 pr-3 text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                      {formatTime(r.started_at)}
-                    </td>
-                    <td className="py-2 text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                      {r.error_message ?? JSON.stringify(r.summary_json)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          data={rows}
+          columns={cols}
+          rowKey={(r) => r.job_run_id}
+          searchPlaceholder="Filter runs by ID, job code, or status..."
+          searchText={(r) => `${r.job_run_id} ${r.job_code} ${r.status} ${r.error_message ?? ""}`}
+          loading={jobsQuery.isLoading}
+          error={jobsQuery.error ? (jobsQuery.error as Error).message : null}
+          pageSize={15}
+          defaultSortKey="started_at"
+          defaultSortDir="desc"
+          emptyTitle="No batch job executions recorded yet"
+          emptyDescription="Trigger a job using the R2R simulator group (--group r2r --generate-demo)."
+          ariaLabel="Scheduled job runs"
+        />
       </Panel>
     </div>
   );

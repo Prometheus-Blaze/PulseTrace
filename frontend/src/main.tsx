@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { ToastProvider } from "./components/Toast";
 import "./index.css";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
@@ -31,7 +32,10 @@ function AuthenticatedApp() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-base font-mono text-slate-400">
+      <div
+        className="flex min-h-screen items-center justify-center font-mono text-[14px]"
+        style={{ backgroundColor: "var(--pt-bg)", color: "var(--pt-text-muted)" }}
+      >
         Verifying PulseTrace session...
       </div>
     );
@@ -67,11 +71,13 @@ function AuthenticatedApp() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <AuthenticatedApp />
-        </BrowserRouter>
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <AuthenticatedApp />
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </QueryClientProvider>
   </StrictMode>
 );

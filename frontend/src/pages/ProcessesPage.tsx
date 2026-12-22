@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { useState } from "react";
-import { ErrorBanner, Panel, StatusBadge, formatMoney, formatTime } from "../components/ui";
-import { api } from "../lib/api";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
+import { EmptyState, ErrorBanner, PageHeader, Panel, StatusBadge, formatMoney, formatTime } from "../components/ui";
+import { api, type ProcessTransaction } from "../lib/api";
 
 export function ProcessesPage() {
   const [selectedProcess, setSelectedProcess] = useState("ORDER_TO_CASH");
@@ -30,14 +31,69 @@ export function ProcessesPage() {
 
   const activeProcess = (procsQuery.data ?? []).find((p) => p.code === selectedProcess);
 
+  const txCols: DataTableColumn<ProcessTransaction>[] = [
+    {
+      key: "business_id",
+      header: "Business ID",
+      minWidth: 185,
+      sortValue: (tx) =>
+        tx.order_id ?? tx.purchase_order_id ?? tx.production_order_id ?? tx.period_key ?? tx.transaction_key,
+      render: (tx) => (
+        <span className="font-mono font-semibold">
+          {tx.order_id ?? tx.purchase_order_id ?? tx.production_order_id ?? tx.period_key ?? tx.transaction_key}
+        </span>
+      ),
+    },
+    {
+      key: "refs",
+      header: "Linked References",
+      minWidth: 230,
+      render: (tx) => {
+        const linked = [tx.payment_id, tx.invoice_id, tx.shipment_id, tx.integration_message_id]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+            {linked || "—"}
+          </span>
+        );
+      },
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      minWidth: 115,
+      sortValue: (tx) => tx.amount_cents,
+      render: (tx) => (
+        <span className="font-mono tabular-nums">{formatMoney(tx.amount_cents, tx.currency)}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      minWidth: 135,
+      sortValue: (tx) => tx.status,
+      render: (tx) => <StatusBadge status={tx.status} />,
+    },
+    {
+      key: "trace_id",
+      header: "Trace ID",
+      minWidth: 140,
+      render: (tx) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {tx.trace_id ? `${tx.trace_id.slice(0, 14)}…` : "—"}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-3xl font-bold font-semibold tracking-tight">Business Process Explorer</h1>
-        <p className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-          Trace end-to-end synthetic transactions across participating services by order, invoice, payment, shipment, PO, or trace ID.
-        </p>
-      </div>
+      <PageHeader
+        title="Business Process Explorer"
+        subtitle="Trace end-to-end synthetic transactions across participating services by order, invoice, payment, shipment, PO, or trace ID."
+      />
 
       {procsQuery.error ? <ErrorBanner message={(procsQuery.error as Error).message} /> : null}
 
@@ -53,15 +109,15 @@ export function ProcessesPage() {
                 setActiveSearch("");
                 setSelectedTxKey(null);
               }}
-              className="cursor-pointer rounded border px-3 py-1.5 text-sm font-medium"
+              className="pt-btn pt-btn-sm"
               style={{
                 borderColor: active ? "var(--pt-accent)" : "var(--pt-border)",
                 backgroundColor: active ? "var(--pt-accent-soft)" : "var(--pt-surface)",
                 color: active ? "var(--pt-accent)" : "var(--pt-text)",
               }}
             >
-              {proc.name}{" "}
-              <span className="ml-1 font-mono text-xs opacity-75">
+              <span>{proc.name}</span>
+              <span className="font-mono text-[11px] opacity-80">
                 {proc.is_live ? "LIVE" : "Planned"}
               </span>
             </button>
@@ -70,25 +126,23 @@ export function ProcessesPage() {
       </div>
 
       {activeProcess ? (
-        <Panel title={`${activeProcess.name} (${activeProcess.template_type})`} subtitle={activeProcess.description}>
+        <Panel
+          title={`${activeProcess.name} (${activeProcess.template_type})`}
+          subtitle={activeProcess.description}
+        >
           <div className="flex flex-wrap items-center gap-2">
             {activeProcess.stages.map((stage, idx) => (
               <div key={stage.stage_code} className="flex items-center gap-2">
-                <div
-                  className="rounded border px-2.5 py-1.5 text-sm"
-                  style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
-                >
+                <div className="pt-subcard px-3 py-2 text-[13px]">
                   <div className="font-semibold">
                     {stage.stage_order}. {stage.name}
                   </div>
-                  <div className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
+                  <div className="font-mono text-[11.5px]" style={{ color: "var(--pt-text-muted)" }}>
                     {stage.responsible_ci_key ?? "unassigned (planned)"}
                   </div>
                 </div>
                 {idx < activeProcess.stages.length - 1 ? (
-                  <span className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-                    →
-                  </span>
+                  <ArrowRight size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
                 ) : null}
               </div>
             ))}
@@ -97,101 +151,62 @@ export function ProcessesPage() {
       ) : null}
 
       <Panel
-        title="Transactions"
-        subtitle={activeSearch ? `Search results for "${activeSearch}"` : `Latest records for ${selectedProcess}`}
+        title="Business Transactions"
+        subtitle={
+          activeSearch ? `Search results for "${activeSearch}"` : `Latest records for ${selectedProcess}`
+        }
         actions={
           <form
-            className="flex items-center gap-2"
+            className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               setActiveSearch(searchTerm.trim());
             }}
           >
             <div className="relative">
-              <Search size={13} className="pointer-events-none absolute top-2 left-2.5 opacity-60" />
+              <Search
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
+                style={{ color: "var(--pt-text-muted)" }}
+                aria-hidden="true"
+              />
               <input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="ORD-, PO-, PRD-, INV-, 2026-..."
-                className="w-60 rounded border py-1 pr-2.5 pl-8 font-mono text-sm outline-none"
-                style={{
-                  backgroundColor: "var(--pt-surface-muted)",
-                  borderColor: "var(--pt-border)",
-                  color: "var(--pt-text)",
-                }}
+                aria-label="Search transactions globally"
+                className="pt-input w-64 pl-8 font-mono"
               />
             </div>
-            <button
-              type="submit"
-              className="cursor-pointer rounded border px-2.5 py-1 text-sm font-medium"
-              style={{ borderColor: "var(--pt-border)", backgroundColor: "var(--pt-accent-soft)", color: "var(--pt-accent)" }}
-            >
+            <button type="submit" className="pt-btn pt-btn-primary pt-btn-sm">
               Search
             </button>
+            {activeSearch ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm("");
+                  setActiveSearch("");
+                }}
+                className="pt-btn pt-btn-secondary pt-btn-sm"
+              >
+                Clear
+              </button>
+            ) : null}
           </form>
         }
       >
-        {(txQuery.data ?? []).length === 0 ? (
-          <div className="py-5 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
-            No matching transactions found.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                  <th className="py-2 pr-3 font-medium">Business ID</th>
-                  <th className="py-2 pr-3 font-medium">Linked Refs</th>
-                  <th className="py-2 pr-3 font-medium">Amount</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 font-medium">Trace ID</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(txQuery.data ?? []).map((tx) => {
-                  const primaryId =
-                    tx.order_id ??
-                    tx.purchase_order_id ??
-                    tx.production_order_id ??
-                    tx.period_key ??
-                    tx.transaction_key;
-                  const linkedRefs = [
-                    tx.payment_id,
-                    tx.invoice_id,
-                    tx.shipment_id,
-                    tx.integration_message_id,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <tr
-                      key={tx.transaction_key}
-                      onClick={() => setSelectedTxKey(tx.transaction_key)}
-                      className="cursor-pointer border-b last:border-b-0"
-                      style={{
-                        borderColor: "var(--pt-border)",
-                        backgroundColor:
-                          selectedTxKey === tx.transaction_key ? "var(--pt-accent-soft)" : "transparent",
-                      }}
-                    >
-                      <td className="py-2 pr-3 font-mono font-medium">{primaryId}</td>
-                      <td className="py-2 pr-3 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                        {linkedRefs || "—"}
-                      </td>
-                      <td className="py-2 pr-3 font-mono">{formatMoney(tx.amount_cents, tx.currency)}</td>
-                      <td className="py-2 pr-3">
-                        <StatusBadge status={tx.status} />
-                      </td>
-                      <td className="py-2 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                        {tx.trace_id ? `${tx.trace_id.slice(0, 12)}…` : "—"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          data={txQuery.data ?? []}
+          columns={txCols}
+          rowKey={(tx) => tx.transaction_key}
+          onRowClick={(tx) => setSelectedTxKey(tx.transaction_key)}
+          selectedRowKey={selectedTxKey}
+          loading={txQuery.isLoading}
+          pageSize={15}
+          emptyTitle="No matching transactions found"
+          ariaLabel="Business process transactions"
+        />
       </Panel>
 
       {detailQuery.data ? (
@@ -200,25 +215,24 @@ export function ProcessesPage() {
             title={`Stage Timeline — ${detailQuery.data.order_id ?? detailQuery.data.transaction_key}`}
             subtitle={`Status: ${detailQuery.data.status}${detailQuery.data.failure_reason ? ` · ${detailQuery.data.failure_reason}` : ""}`}
           >
-            <ol className="space-y-2 text-sm">
+            <ol className="space-y-2 text-[13px]">
               {detailQuery.data.events.map((ev) => (
-                <li
-                  key={ev.id}
-                  className="rounded border px-3 py-2"
-                  style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
-                >
-                  <div className="flex items-center justify-between gap-2">
+                <li key={ev.id} className="pt-subcard px-3 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-semibold">{ev.stage_code}</span>
                     <div className="flex items-center gap-2">
                       {ev.duration_ms !== null ? (
-                        <span className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
+                        <span
+                          className="font-mono text-[12px] tabular-nums"
+                          style={{ color: "var(--pt-text-muted)" }}
+                        >
                           {ev.duration_ms.toFixed(1)} ms
                         </span>
                       ) : null}
                       <StatusBadge status={ev.status} />
                     </div>
                   </div>
-                  <div className="mt-1" style={{ color: "var(--pt-text-muted)" }}>
+                  <div className="mt-1 text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
                     {ev.message} ({ev.ci_key ?? "n/a"}) · {formatTime(ev.occurred_at)}
                   </div>
                 </li>
@@ -231,22 +245,19 @@ export function ProcessesPage() {
             subtitle={traceId ? `trace_id: ${traceId}` : "No trace_id attached"}
           >
             {(spansQuery.data ?? []).length === 0 ? (
-              <div className="py-4 text-sm" style={{ color: "var(--pt-text-muted)" }}>
-                No spans ingested for this trace yet.
-              </div>
+              <EmptyState title="No spans ingested for this trace yet" />
             ) : (
-              <div className="space-y-1.5 text-sm">
+              <div className="space-y-1.5">
                 {(spansQuery.data ?? []).map((sp) => (
                   <div
                     key={`${sp.span_id}-${sp.operation_name}`}
-                    className="flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 font-mono text-xs"
-                    style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
+                    className="pt-subcard flex flex-wrap items-center justify-between gap-2 px-3 py-2 font-mono text-[12px]"
                   >
                     <div className="min-w-0 truncate">
                       <strong>{sp.service_name}</strong> · {sp.operation_name}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span>{sp.duration_ms.toFixed(2)}ms</span>
+                      <span className="tabular-nums">{sp.duration_ms.toFixed(2)} ms</span>
                       <StatusBadge status={sp.status_code} />
                     </div>
                   </div>

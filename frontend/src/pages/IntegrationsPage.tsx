@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
-import { api } from "../lib/api";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
+import { PageHeader, Panel, StatusBadge, formatTime } from "../components/ui";
+import { api, type IntegrationMessageItem } from "../lib/api";
 
 export function IntegrationsPage() {
   const msgsQuery = useQuery({
@@ -12,65 +13,107 @@ export function IntegrationsPage() {
   const rows = msgsQuery.data ?? [];
   const dlqCount = rows.filter((m) => m.status === "DEAD_LETTERED").length;
 
+  const cols: DataTableColumn<IntegrationMessageItem>[] = [
+    {
+      key: "message_id",
+      header: "Message ID",
+      minWidth: 165,
+      sortValue: (m) => m.message_id,
+      render: (m) => <span className="font-mono font-semibold">{m.message_id}</span>,
+    },
+    {
+      key: "event_type",
+      header: "Event Type",
+      minWidth: 195,
+      sortValue: (m) => m.event_type,
+      render: (m) => <span className="font-mono">{m.event_type}</span>,
+    },
+    {
+      key: "route",
+      header: "Route",
+      minWidth: 225,
+      render: (m) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-secondary)" }}>
+          {m.source_service} → {m.target_service}
+        </span>
+      ),
+    },
+    {
+      key: "business_key",
+      header: "Business Key",
+      minWidth: 155,
+      sortValue: (m) => m.business_key ?? "",
+      render: (m) => <span className="font-mono">{m.business_key ?? "—"}</span>,
+    },
+    {
+      key: "attempt_count",
+      header: "Attempts",
+      align: "right",
+      minWidth: 95,
+      sortValue: (m) => m.attempt_count,
+      render: (m) => <span className="font-mono tabular-nums">{m.attempt_count}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      minWidth: 150,
+      sortValue: (m) => m.status,
+      render: (m) => <StatusBadge status={m.status} />,
+    },
+    {
+      key: "updated_at",
+      header: "Updated",
+      minWidth: 165,
+      sortValue: (m) => m.updated_at,
+      render: (m) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {formatTime(m.updated_at)}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-3xl font-bold font-semibold tracking-tight">Integration &amp; Outbox Delivery Feed</h1>
-          <p className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-            Live asynchronous messages routed via Integration Gateway (transactional outbox, retries, DLQ &amp; replay).
-          </p>
-        </div>
-        <div className="font-mono text-sm">
-          Total: <strong>{rows.length}</strong> · Dead-lettered:{" "}
-          <strong style={{ color: dlqCount > 0 ? "var(--pt-err)" : "var(--pt-ok)" }}>{dlqCount}</strong>
-        </div>
-      </div>
-
-      {msgsQuery.error ? <ErrorBanner message={(msgsQuery.error as Error).message} /> : null}
-
-      <Panel title="Message Delivery History" subtitle="Latest records ingested from integration-gateway">
-        {rows.length === 0 ? (
-          <div className="py-6 text-center text-sm" style={{ color: "var(--pt-text-muted)" }}>
-            No asynchronous integration messages recorded yet. Run an O2C/P2P/M2P workflow with{" "}
-            <code className="font-mono">integration-gateway</code> active.
+      <PageHeader
+        title="Integration & Outbox Delivery Feed"
+        subtitle="Live asynchronous messages routed via Integration Gateway (transactional outbox, retries, DLQ & replay)."
+        actions={
+          <div className="pt-subcard flex items-center gap-3 px-3 py-1.5 font-mono text-[13px] tabular-nums">
+            <span>
+              Total: <strong>{rows.length}</strong>
+            </span>
+            <span>
+              Dead-lettered:{" "}
+              <strong style={{ color: dlqCount > 0 ? "var(--pt-err)" : "var(--pt-ok)" }}>
+                {dlqCount}
+              </strong>
+            </span>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
-                  <th className="py-2 pr-3 font-medium">Message ID</th>
-                  <th className="py-2 pr-3 font-medium">Event Type</th>
-                  <th className="py-2 pr-3 font-medium">Route</th>
-                  <th className="py-2 pr-3 font-medium">Business Key</th>
-                  <th className="py-2 pr-3 font-medium">Attempts</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 font-medium">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((m) => (
-                  <tr key={m.message_id} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
-                    <td className="py-2 pr-3 font-mono font-medium">{m.message_id}</td>
-                    <td className="py-2 pr-3 font-mono">{m.event_type}</td>
-                    <td className="py-2 pr-3 font-mono text-xs">
-                      {m.source_service} → {m.target_service}
-                    </td>
-                    <td className="py-2 pr-3 font-mono">{m.business_key ?? "—"}</td>
-                    <td className="py-2 pr-3 font-mono">{m.attempt_count}</td>
-                    <td className="py-2 pr-3">
-                      <StatusBadge status={m.status} />
-                    </td>
-                    <td className="py-2 text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                      {formatTime(m.updated_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        }
+      />
+
+      <Panel
+        title="Message Delivery History"
+        subtitle="Latest records ingested from integration-gateway"
+      >
+        <DataTable
+          data={rows}
+          columns={cols}
+          rowKey={(m) => m.message_id}
+          searchPlaceholder="Filter messages by ID, event, route, or key..."
+          searchText={(m) =>
+            `${m.message_id} ${m.event_type} ${m.source_service} ${m.target_service} ${m.business_key ?? ""} ${m.status}`
+          }
+          loading={msgsQuery.isLoading}
+          error={msgsQuery.error ? (msgsQuery.error as Error).message : null}
+          pageSize={15}
+          defaultSortKey="updated_at"
+          defaultSortDir="desc"
+          emptyTitle="No asynchronous integration messages recorded yet"
+          emptyDescription="Run an O2C, P2P, or M2P workflow with integration-gateway active."
+          ariaLabel="Integration message delivery history"
+        />
       </Panel>
     </div>
   );

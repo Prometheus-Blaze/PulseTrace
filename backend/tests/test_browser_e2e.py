@@ -122,7 +122,7 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
             ).wait_for(timeout=10000)
             page.get_by_label("Synthetic Email").fill("exec-e2e@northstar.example")
             page.get_by_label("Display Name").fill("E2E Executive")
-            page.get_by_label("Role").select_option("Executive Read-Only User")
+            page.get_by_label("Role", exact=True).select_option("Executive Read-Only User")
             page.get_by_label("Password (min 10 chars)").fill("Exec-Role-Check-947!")
             with page.expect_response(
                 lambda r: "/api/v1/auth/users" in r.url and r.request.method == "POST"
@@ -135,7 +135,7 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
                 lambda r: "/api/v1/auth/rotate-session" in r.url and r.status == 200
             ):
                 page.get_by_role("button", name="Rotate Bearer Session").click()
-            page.get_by_text("Bearer session token rotated").wait_for(timeout=5000)
+            page.get_by_text("Bearer session token rotated").first.wait_for(timeout=5000)
             token = page.evaluate("() => window.localStorage.getItem('pt-auth-token')")
             api_headers = {"Authorization": f"Bearer {token}"}
             page.screenshot(path=str(SCREENSHOT_DIR / "13-users-rbac.png"), full_page=True)
@@ -168,12 +168,16 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
                 timeout=10000
             )
             page.get_by_text("Incident Scenario Catalogue (68 Scenarios)").wait_for(timeout=10000)
+            sc_search = page.get_by_label("Search scenarios by ID, name, or service...")
+            sc_search.fill("SCN-CMP-001")
             page.get_by_text("SCN-CMP-001").first.wait_for(timeout=5000)
+            sc_search.fill("")
 
+            page.get_by_role("button", name="Reset All", exact=True).click()
             with page.expect_response(
                 lambda r: "/api/v1/simulation/reset" in r.url and r.status == 200
             ):
-                page.get_by_role("button", name="Reset All", exact=True).click()
+                page.get_by_role("button", name="Confirm Reset All", exact=True).click()
 
             rate_input = page.get_by_label("Orders / Min (1–120)")
             rate_input.fill("60")
@@ -309,14 +313,14 @@ def test_live_browser_full_experiment_and_phase3_workflows() -> None:
                 timeout=10000
             )
             page.get_by_role("cell", name="ext-catalog-api").first.wait_for(timeout=10000)
-            page.get_by_role("button", name="OTLP Native Metrics").click()
+            page.get_by_role("tab", name="OTLP Native Metrics").click()
             page.get_by_text("http.server.request.count").first.wait_for(timeout=10000)
-            page.get_by_role("button", name="OTLP Structured Logs").click()
+            page.get_by_role("tab", name="OTLP Structured Logs").click()
             page.get_by_text("Catalog DB query timed out").first.wait_for(timeout=10000)
             page.screenshot(
                 path=str(SCREENSHOT_DIR / "03-observability-otlp-logs.png"), full_page=True
             )
-            page.get_by_role("button", name="Spans & Service Latency").click()
+            page.get_by_role("tab", name="Spans & Service Latency").click()
 
             # 5. Create & Correlate Problem Record
             page.get_by_role("link", name="Problem Records", exact=True).click()

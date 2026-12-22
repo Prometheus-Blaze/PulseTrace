@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ErrorBanner, Panel, StatusBadge, formatTime } from "../components/ui";
-import { api } from "../lib/api";
+import { DataTable, type DataTableColumn } from "../components/DataTable";
+import { useToast } from "../components/Toast";
+import { ErrorBanner, PageHeader, Panel, StatusBadge, formatTime } from "../components/ui";
+import { api, type RunbookDocItem, type RunbookExecItem } from "../lib/api";
 
 export function RunbooksPage() {
   const qc = useQueryClient();
+  const { notify } = useToast();
   const [title, setTitle] = useState("");
   const [targetSvc, setTargetSvc] = useState("payment-service");
   const [actionCode, setActionCode] = useState("CHECK_SERVICE_HEALTH");
@@ -42,8 +45,9 @@ export function RunbooksPage() {
         steps: [{ step: 1, action_code: actionCode, description: `Allowlisted ${actionCode}` }],
         expected_outcome: `Executed allowlisted action ${actionCode}`,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setTitle("");
+      notify(`Runbook ${res.runbook_key} saved.`);
       invalidate();
     },
     onError: (e: Error) => setError(e.message),
@@ -51,13 +55,19 @@ export function RunbooksPage() {
 
   const execMut = useMutation({
     mutationFn: (key: string) => api.executeRunbook(key, selectedIncident || undefined),
-    onSuccess: invalidate,
+    onSuccess: (res) => {
+      notify(`Runbook execution ${res.execution_key} queued (${res.status}).`, "info");
+      invalidate();
+    },
     onError: (e: Error) => setError(e.message),
   });
 
   const approveMut = useMutation({
     mutationFn: (execKey: string) => api.approveRunbookExecution(execKey),
-    onSuccess: invalidate,
+    onSuccess: (_r, execKey) => {
+      notify(`Runbook execution ${execKey} approved and executed.`);
+      invalidate();
+    },
     onError: (e: Error) => setError(e.message),
   });
 
@@ -69,147 +79,244 @@ export function RunbooksPage() {
 
   const allowlisted = Object.entries(actionsQuery.data?.allowlisted_actions ?? {});
 
+  const runbookCols: DataTableColumn<RunbookDocItem>[] = [
+    {
+      key: "runbook_key",
+      header: "Runbook",
+      minWidth: 135,
+      sortValue: (r) => r.runbook_key,
+      render: (r) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono font-bold">{r.runbook_key}</span>
+          <span
+            className="rounded px-1.5 py-0.5 font-mono text-[11px]"
+            style={{ backgroundColor: "var(--pt-neutral-bg)", color: "var(--pt-neutral)" }}
+          >
+            v{r.version}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "title",
+      header: "Title & Steps",
+      minWidth: 260,
+      sortValue: (r) => r.title,
+      render: (r) => (
+        <div>
+          <div className="font-semibold">{r.title}</div>
+          <div className="font-mono text-[11.5px]" style={{ color: "var(--pt-text-muted)" }}>
+            Target: {r.target_service ?? "global"} · {r.steps.map((s: Record<string, unknown>) => String(s.action_code)).join(" → ")}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "risk",
+      header: "Risk & Gate",
+      minWidth: 155,
+      sortValue: (r) => r.risk_level,
+      render: (r) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={r.risk_level} />
+          {r.requires_approval ? (
+            <span
+              className="rounded border px-1.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: "var(--pt-warn-bg)",
+                color: "var(--pt-warn)",
+                borderColor: "var(--pt-warn-border)",
+              }}
+            >
+              Gated
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "right",
+      minWidth: 150,
+      render: (r) => (
+        <button
+          type="button"
+          onClick={() => execMut.mutate(r.runbook_key)}
+          disabled={execMut.isPending}
+          className="pt-btn pt-btn-primary pt-btn-sm"
+        >
+          Execute Runbook
+        </button>
+      ),
+    },
+  ];
+
+  const execCols: DataTableColumn<RunbookExecItem>[] = [
+    {
+      key: "execution_key",
+      header: "Execution ID",
+      minWidth: 165,
+      sortValue: (ex) => ex.execution_key,
+      render: (ex) => (
+        <div>
+          <span className="font-mono font-bold">{ex.execution_key}</span>
+          <span className="ml-1.5 font-mono text-[11.5px]" style={{ color: "var(--pt-text-muted)" }}>
+            ({ex.runbook_key})
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      minWidth: 145,
+      sortValue: (ex) => ex.status,
+      render: (ex) => <StatusBadge status={ex.status} />,
+    },
+    {
+      key: "incident",
+      header: "Incident",
+      minWidth: 110,
+      render: (ex) =>
+        ex.incident_key ? (
+          <Link
+            to={`/incidents?key=${encodeURIComponent(ex.incident_key)}`}
+            className="font-mono font-semibold hover:underline"
+            style={{ color: "var(--pt-accent)" }}
+          >
+            {ex.incident_key}
+          </Link>
+        ) : (
+          <span style={{ color: "var(--pt-text-muted)" }}>—</span>
+        ),
+    },
+    {
+      key: "audit",
+      header: "Requested / Approved",
+      minWidth: 210,
+      render: (ex) => (
+        <div className="font-mono text-[11.5px]" style={{ color: "var(--pt-text-secondary)" }}>
+          <div>Req: {ex.requested_by}</div>
+          <div>App: {ex.approved_by ?? "Pending"}</div>
+        </div>
+      ),
+    },
+    {
+      key: "executed_at",
+      header: "Timestamp",
+      minWidth: 155,
+      render: (ex) => (
+        <span className="font-mono text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+          {formatTime(ex.executed_at)}
+        </span>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      align: "right",
+      minWidth: 145,
+      render: (ex) =>
+        ex.status === "PendingApproval" ? (
+          <button
+            type="button"
+            onClick={() => approveMut.mutate(ex.execution_key)}
+            disabled={approveMut.isPending}
+            className="pt-btn pt-btn-success pt-btn-sm"
+          >
+            Approve &amp; Run
+          </button>
+        ) : (
+          <span className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+            Completed
+          </span>
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Knowledge Base &amp; Safe Runbooks</h1>
-          <p className="mt-0.5 text-base" style={{ color: "var(--pt-text-muted)" }}>
-            Versioned SOPs restricted to predefined allowlisted local-sandbox recovery actions with approval gates.
-          </p>
-        </div>
-        <select
-          value={selectedIncident}
-          onChange={(e) => setSelectedIncident(e.target.value)}
-          className="rounded border px-3 py-1.5 text-sm"
-          style={{ backgroundColor: "var(--pt-surface)", borderColor: "var(--pt-border)" }}
-        >
-          <option value="">Optional Incident Context...</option>
-          {(incidentsQuery.data ?? []).map((i) => (
-            <option key={i.incident_key} value={i.incident_key}>
-              {i.incident_key} · {i.affected_service}
-            </option>
-          ))}
-        </select>
-      </div>
+      <PageHeader
+        title="Knowledge Base & Safe Runbooks"
+        subtitle="Versioned SOPs restricted to predefined allowlisted local-sandbox recovery actions with approval gates."
+        actions={
+          <select
+            aria-label="Optional incident context"
+            value={selectedIncident}
+            onChange={(e) => setSelectedIncident(e.target.value)}
+            className="pt-select w-auto min-w-[230px]"
+          >
+            <option value="">Optional Incident Context...</option>
+            {(incidentsQuery.data ?? []).map((i) => (
+              <option key={i.incident_key} value={i.incident_key}>
+                {i.incident_key} · {i.affected_service}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       {error ? <ErrorBanner message={error} /> : null}
 
       <div className="grid gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-8">
-          <Panel title="Versioned Runbook Library" subtitle="Arbitrary shell/SQL commands are strictly rejected">
-            <div className="space-y-3">
-              {(runbooksQuery.data?.runbooks ?? []).map((r) => (
-                <div
-                  key={r.runbook_key}
-                  className="rounded border p-4 text-sm"
-                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-base font-bold">{r.runbook_key}</span>
-                      <span className="rounded bg-slate-500/15 px-2 py-0.5 font-mono text-xs">
-                        v{r.version}
-                      </span>
-                      <StatusBadge status={r.risk_level} />
-                      {r.requires_approval ? (
-                        <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">
-                          Approval Required
-                        </span>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => execMut.mutate(r.runbook_key)}
-                      className="rounded bg-sky-600 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-700"
-                    >
-                      Execute Runbook
-                    </button>
-                  </div>
-                  <div className="mt-1.5 text-base font-semibold">{r.title}</div>
-                  <div className="mt-1 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                    Target: {r.target_service ?? "global"} · Steps:{" "}
-                    {r.steps.map((s) => String(s.action_code)).join(" → ")}
-                  </div>
-                </div>
-              ))}
-            </div>
+          <Panel
+            title="Versioned Runbook Library"
+            subtitle="Arbitrary shell/SQL commands are strictly rejected"
+          >
+            <DataTable
+              data={runbooksQuery.data?.runbooks ?? []}
+              columns={runbookCols}
+              rowKey={(r) => r.runbook_key}
+              searchPlaceholder="Search runbooks..."
+              searchText={(r) => `${r.runbook_key} ${r.title} ${r.target_service ?? ""}`}
+              pageSize={10}
+              emptyTitle="No runbooks registered"
+              ariaLabel="Versioned Runbook Library"
+            />
           </Panel>
 
-          <Panel title="Runbook Execution Log" subtitle="Pending approvals and audited allowlisted outputs">
-            <div className="space-y-2.5 text-sm">
-              {(runbooksQuery.data?.executions ?? []).map((ex) => (
-                <div
-                  key={ex.execution_key}
-                  className="rounded border p-3"
-                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-semibold">{ex.execution_key}</span>
-                      <span className="font-mono text-xs">({ex.runbook_key})</span>
-                      <StatusBadge status={ex.status} />
-                      {ex.incident_key ? (
-                        <Link
-                          to={`/incidents?key=${encodeURIComponent(ex.incident_key)}`}
-                          className="font-mono text-xs"
-                          style={{ color: "var(--pt-accent)" }}
-                        >
-                          {ex.incident_key}
-                        </Link>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                        {formatTime(ex.executed_at)}
-                      </span>
-                      {ex.status === "PendingApproval" ? (
-                        <button
-                          type="button"
-                          onClick={() => approveMut.mutate(ex.execution_key)}
-                          className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
-                        >
-                          Approve &amp; Run
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="mt-1 font-mono text-xs" style={{ color: "var(--pt-text-muted)" }}>
-                    Requested: {ex.requested_by} · Approved by: {ex.approved_by ?? "Pending"}
-                  </div>
-                  {ex.step_results.length > 0 ? (
-                    <pre className="mt-2 overflow-x-auto rounded bg-slate-950/50 p-2 font-mono text-xs">
-                      {JSON.stringify(ex.step_results, null, 2)}
-                    </pre>
-                  ) : null}
-                </div>
-              ))}
-            </div>
+          <Panel
+            title="Runbook Execution Log"
+            subtitle="Pending approvals and audited allowlisted outputs"
+          >
+            <DataTable
+              data={runbooksQuery.data?.executions ?? []}
+              columns={execCols}
+              rowKey={(ex) => ex.execution_key}
+              searchPlaceholder="Search executions..."
+              searchText={(ex) => `${ex.execution_key} ${ex.runbook_key} ${ex.status} ${ex.requested_by}`}
+              pageSize={10}
+              emptyTitle="No runbook executions recorded yet"
+              ariaLabel="Runbook Execution Log"
+            />
           </Panel>
         </div>
 
         <div className="xl:col-span-4">
-          <Panel title="Author Allowlisted Runbook" subtitle="Select strictly from approved sandbox actions">
-            <form onSubmit={handleCreate} className="space-y-3 text-sm">
-              <label className="block">
-                <span style={{ color: "var(--pt-text-muted)" }}>Title</span>
+          <Panel
+            title="Author Allowlisted Runbook"
+            subtitle="Select strictly from approved sandbox actions"
+          >
+            <form onSubmit={handleCreate} className="space-y-3">
+              <label className="block space-y-1">
+                <span className="pt-label">Title</span>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Order Service Diagnostic & Clear"
-                  className="mt-1 w-full rounded border px-2.5 py-1.5"
-                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+                  className="pt-input"
                 />
               </label>
-              <label className="block">
-                <span style={{ color: "var(--pt-text-muted)" }}>Allowlisted Action Step</span>
+              <label className="block space-y-1">
+                <span className="pt-label">Allowlisted Action Step</span>
                 <select
                   value={actionCode}
                   onChange={(e) => setActionCode(e.target.value)}
-                  className="mt-1 w-full rounded border px-2.5 py-1.5 font-mono text-xs"
-                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+                  className="pt-select font-mono text-[12.5px]"
                 >
                   {allowlisted.map(([k, v]) => (
                     <option key={k} value={k}>
@@ -218,13 +325,12 @@ export function RunbooksPage() {
                   ))}
                 </select>
               </label>
-              <label className="block">
-                <span style={{ color: "var(--pt-text-muted)" }}>Target Service</span>
+              <label className="block space-y-1">
+                <span className="pt-label">Target Service</span>
                 <select
                   value={targetSvc}
                   onChange={(e) => setTargetSvc(e.target.value)}
-                  className="mt-1 w-full rounded border px-2.5 py-1.5"
-                  style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+                  className="pt-select font-mono"
                 >
                   <option value="">Global (all services)</option>
                   {[
@@ -242,7 +348,7 @@ export function RunbooksPage() {
                   ))}
                 </select>
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2 text-[13px]">
                 <input
                   type="checkbox"
                   checked={requiresApproval}
@@ -250,11 +356,7 @@ export function RunbooksPage() {
                 />
                 <span>Require human approval prior to execution</span>
               </label>
-              <button
-                type="submit"
-                disabled={createMut.isPending}
-                className="w-full rounded bg-sky-600 px-3 py-2 font-semibold text-white hover:bg-sky-700"
-              >
+              <button type="submit" disabled={createMut.isPending} className="pt-btn pt-btn-primary w-full">
                 Save Runbook Version
               </button>
             </form>

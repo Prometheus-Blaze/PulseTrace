@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ErrorBanner, Panel, StatusBadge } from "../components/ui";
+import { EmptyState, ErrorBanner, PageHeader, Panel, StatusBadge } from "../components/ui";
 import { api, type ConfigItem } from "../lib/api";
 
 const LAYER_ORDER = ["business", "application", "integration", "data"];
@@ -46,58 +46,84 @@ export function CmdbPage() {
     group.forEach((node, rowIdx) => {
       positions.set(node.ci_key, {
         x: 155 + colIdx * 340,
-        y: 80 + rowIdx * 96,
+        y: 84 + rowIdx * 94,
       });
     });
   });
 
   const maxRows = Math.max(...LAYER_ORDER.map((l) => (byLayer[l] ?? []).length), 1);
-  const svgHeight = Math.max(460, maxRows * 96 + 100);
+  const svgHeight = Math.max(460, maxRows * 94 + 90);
 
   const selectedMetrics = svcMetrics[selectedKey];
   const selectedIncidents = openIncidentsBySvc[selectedKey] ?? [];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-3xl font-bold font-semibold tracking-tight">Live Service Topology &amp; CMDB</h1>
-          <p className="mt-0.5 text-base" style={{ color: "var(--pt-text-muted)" }}>
-            Configured CMDB dependencies overlaid with observed OpenTelemetry call paths, latency, error rates, and open incidents.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          {[5, 15, 60].map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => setWindowMinutes(w)}
-              className="rounded border px-2.5 py-1 font-mono"
-              style={{
-                borderColor: windowMinutes === w ? "var(--pt-accent)" : "var(--pt-border)",
-                backgroundColor: windowMinutes === w ? "var(--pt-accent-soft)" : "var(--pt-surface)",
-              }}
-            >
-              {w}m
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        title="Live Service Topology & CMDB"
+        subtitle="Configured CMDB dependencies overlaid with observed OpenTelemetry call paths, latency, error rates, and open incidents."
+        actions={
+          <div className="flex overflow-hidden rounded border" style={{ borderColor: "var(--pt-border)" }}>
+            {[5, 15, 60].map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => setWindowMinutes(w)}
+                className="cursor-pointer px-3 py-1.5 font-mono text-[12.5px] font-semibold"
+                style={{
+                  backgroundColor:
+                    windowMinutes === w ? "var(--pt-accent-soft)" : "var(--pt-surface)",
+                  color: windowMinutes === w ? "var(--pt-accent)" : "var(--pt-text-secondary)",
+                }}
+              >
+                {w}m
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {graphQuery.error ? <ErrorBanner message={(graphQuery.error as Error).message} /> : null}
 
       <Panel
         title="Directed Service Topology"
         subtitle={`${nodes.length} CIs · ${edges.length} configured edges · ${observedEdges.length} observed runtime trace paths`}
+        actions={
+          <div
+            className="flex flex-wrap items-center gap-3 text-[12px]"
+            style={{ color: "var(--pt-text-muted)" }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-4 bg-emerald-500" /> Observed Healthy
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-4 bg-rose-500" /> Observed Errors
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-slate-500" /> Configured Only
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-500" /> Open Incident
+            </span>
+          </div>
+        }
       >
-        <div className="overflow-x-auto">
-          <svg viewBox={`0 0 1340 ${svgHeight}`} className="block w-full min-w-[1020px]">
+        <div className="pt-scroll-x">
+          <svg
+            viewBox={`0 0 1340 ${svgHeight}`}
+            className="block w-full min-w-[980px]"
+            role="img"
+            aria-label="Service dependency topology graph"
+          >
             <defs>
               <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
                 <polygon points="0 0, 8 3, 0 6" fill="#64748b" />
               </marker>
               <marker id="arrow-obs" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
                 <polygon points="0 0, 8 3, 0 6" fill="#10b981" />
+              </marker>
+              <marker id="arrow-err" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#ef4444" />
               </marker>
             </defs>
             {LAYER_ORDER.map((layer, idx) => (
@@ -106,10 +132,10 @@ export function CmdbPage() {
                 x={155 + idx * 340}
                 y={28}
                 textAnchor="middle"
-                fontSize="16"
+                fontSize="14"
                 fontWeight="700"
-                fill="currentColor"
-                opacity="0.7"
+                letterSpacing="1"
+                fill="var(--pt-text-secondary)"
               >
                 {layer.toUpperCase()}
               </text>
@@ -128,6 +154,11 @@ export function CmdbPage() {
                 : isHighlighted
                   ? "#38bdf8"
                   : "#64748b";
+              const marker = obs
+                ? obs.error_count > 0
+                  ? "url(#arrow-err)"
+                  : "url(#arrow-obs)"
+                : "url(#arrow)";
               return (
                 <line
                   key={edge.id}
@@ -137,9 +168,9 @@ export function CmdbPage() {
                   y2={dst.y}
                   stroke={stroke}
                   strokeDasharray={obs ? undefined : "5 4"}
-                  strokeOpacity={obs || isHighlighted ? 0.9 : 0.35}
-                  strokeWidth={obs || isHighlighted ? 2.5 : 1.25}
-                  markerEnd={obs ? "url(#arrow-obs)" : "url(#arrow)"}
+                  strokeOpacity={obs || isHighlighted ? 0.92 : 0.35}
+                  strokeWidth={obs || isHighlighted ? 2.4 : 1.25}
+                  markerEnd={marker}
                 />
               );
             })}
@@ -149,7 +180,7 @@ export function CmdbPage() {
               const selected = node.ci_key === selectedKey;
               const m = svcMetrics[node.ci_key];
               const incs = openIncidentsBySvc[node.ci_key] ?? [];
-              let borderStroke = selected ? "var(--pt-accent)" : "var(--pt-border)";
+              let borderStroke = selected ? "var(--pt-accent)" : "var(--pt-border-strong)";
               if (m?.status === "critical" || incs.length > 0) borderStroke = "#ef4444";
               else if (m?.status === "degraded") borderStroke = "#f59e0b";
 
@@ -158,6 +189,15 @@ export function CmdbPage() {
                   key={node.ci_key}
                   transform={`translate(${pos.x - 125}, ${pos.y - 34})`}
                   onClick={() => setSelectedKey(node.ci_key)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedKey(node.ci_key);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Inspect ${node.ci_key}`}
                   style={{ cursor: "pointer" }}
                 >
                   <rect
@@ -168,15 +208,15 @@ export function CmdbPage() {
                     stroke={borderStroke}
                     strokeWidth={selected || m?.status === "critical" || incs.length > 0 ? 2.5 : 1.25}
                   />
-                  <text x="14" y="27" fontSize="16" fontWeight="700" fill="var(--pt-text)">
+                  <text x="14" y="27" fontSize="14.5" fontWeight="700" fill="var(--pt-text)">
                     {node.ci_key}
                   </text>
-                  <text x="14" y="51" fontSize="13.5" fill="var(--pt-text-muted)">
-                    {m ? `p95 ${m.p95_ms}ms · err ${(m.error_rate * 100).toFixed(0)}%` : `${node.ci_type} · ${node.criticality}`}
+                  <text x="14" y="49" fontSize="12.5" fill="var(--pt-text-muted)">
+                    {m
+                      ? `p95 ${m.p95_ms}ms · err ${(m.error_rate * 100).toFixed(0)}%`
+                      : `${node.ci_type} · ${node.criticality}`}
                   </text>
-                  {incs.length > 0 ? (
-                    <circle cx="234" cy="16" r="6" fill="#ef4444" />
-                  ) : null}
+                  {incs.length > 0 ? <circle cx="234" cy="16" r="6" fill="#ef4444" /> : null}
                 </g>
               );
             })}
@@ -187,31 +227,34 @@ export function CmdbPage() {
       {depsQuery.data ? (
         <div className="grid gap-4 md:grid-cols-3">
           <Panel title={`Node Inspector: ${depsQuery.data.item.ci_key}`} subtitle="Live telemetry & open incidents">
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
+            <div className="space-y-2.5 text-[13.5px]">
+              <div className="flex items-center justify-between gap-2">
                 <span style={{ color: "var(--pt-text-muted)" }}>Observed Status</span>
                 <StatusBadge status={selectedMetrics?.status ?? depsQuery.data.item.status} />
               </div>
-              <div className="flex justify-between font-mono">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span style={{ color: "var(--pt-text-muted)" }}>Throughput</span>
                 <span>{selectedMetrics ? `${selectedMetrics.throughput_rpm} rpm` : "No recent spans"}</span>
               </div>
-              <div className="flex justify-between font-mono">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span style={{ color: "var(--pt-text-muted)" }}>p50 / p95</span>
                 <span>{selectedMetrics ? `${selectedMetrics.p50_ms} / ${selectedMetrics.p95_ms} ms` : "—"}</span>
               </div>
-              <div className="flex justify-between font-mono">
+              <div className="flex justify-between font-mono tabular-nums">
                 <span style={{ color: "var(--pt-text-muted)" }}>Error Rate</span>
                 <span>{selectedMetrics ? `${(selectedMetrics.error_rate * 100).toFixed(1)}%` : "—"}</span>
               </div>
               {selectedIncidents.length > 0 ? (
-                <div className="mt-2 space-y-1 border-t pt-2" style={{ borderColor: "var(--pt-border)" }}>
-                  <div className="font-semibold text-rose-400">Open Incidents</div>
+                <div className="mt-2 space-y-1.5 border-t pt-2.5" style={{ borderColor: "var(--pt-border)" }}>
+                  <div className="text-[12.5px] font-bold" style={{ color: "var(--pt-err)" }}>
+                    Open Incidents
+                  </div>
                   {selectedIncidents.map((inc) => (
                     <Link
                       key={inc.incident_key}
                       to={`/incidents?key=${encodeURIComponent(inc.incident_key)}`}
-                      className="block font-mono text-sky-400 hover:underline"
+                      className="block font-mono text-[12.5px] hover:underline"
+                      style={{ color: "var(--pt-accent)" }}
                     >
                       {inc.incident_key}: {inc.title}
                     </Link>
@@ -223,23 +266,22 @@ export function CmdbPage() {
 
           <Panel
             title={`Upstream Impact (${depsQuery.data.upstream.length})`}
-            subtitle="Callers & business processes affected if this CI degrades"
+            subtitle="Callers & processes affected if this CI degrades"
           >
             {depsQuery.data.upstream.length === 0 ? (
-              <div className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-                Root node — no upstream callers recorded.
-              </div>
+              <EmptyState title="Root node" description="No upstream callers recorded." />
             ) : (
-              <ul className="space-y-1.5 text-sm">
+              <ul className="space-y-1.5">
                 {depsQuery.data.upstream.map((u) => (
-                  <li
-                    key={u.ci_key}
-                    onClick={() => setSelectedKey(u.ci_key)}
-                    className="flex cursor-pointer items-center justify-between rounded border px-3 py-1.5"
-                    style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
-                  >
-                    <span className="font-mono font-medium">{u.ci_key}</span>
-                    <StatusBadge status={svcMetrics[u.ci_key]?.status ?? u.criticality} />
+                  <li key={u.ci_key}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedKey(u.ci_key)}
+                      className="pt-subcard flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[13px] transition-colors hover:border-sky-500"
+                    >
+                      <span className="font-mono font-semibold">{u.ci_key}</span>
+                      <StatusBadge status={svcMetrics[u.ci_key]?.status ?? u.criticality} />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -251,20 +293,19 @@ export function CmdbPage() {
             subtitle="Components this CI depends on"
           >
             {depsQuery.data.downstream.length === 0 ? (
-              <div className="text-sm" style={{ color: "var(--pt-text-muted)" }}>
-                Leaf node — no downstream dependencies recorded.
-              </div>
+              <EmptyState title="Leaf node" description="No downstream dependencies recorded." />
             ) : (
-              <ul className="space-y-1.5 text-sm">
+              <ul className="space-y-1.5">
                 {depsQuery.data.downstream.map((d) => (
-                  <li
-                    key={d.ci_key}
-                    onClick={() => setSelectedKey(d.ci_key)}
-                    className="flex cursor-pointer items-center justify-between rounded border px-3 py-1.5"
-                    style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
-                  >
-                    <span className="font-mono font-medium">{d.ci_key}</span>
-                    <StatusBadge status={svcMetrics[d.ci_key]?.status ?? d.criticality} />
+                  <li key={d.ci_key}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedKey(d.ci_key)}
+                      className="pt-subcard flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[13px] transition-colors hover:border-sky-500"
+                    >
+                      <span className="font-mono font-semibold">{d.ci_key}</span>
+                      <StatusBadge status={svcMetrics[d.ci_key]?.status ?? d.criticality} />
+                    </button>
                   </li>
                 ))}
               </ul>
