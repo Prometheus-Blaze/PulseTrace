@@ -1,92 +1,71 @@
-# PulseTrace Enterprise
+# PulseTrace Enterprise — v1.0.0
 
-> Enterprise Operations Intelligence, Observability, Incident Management, and Root-Cause Investigation Platform — built around the synthetic **Northstar Industrial Group** enterprise environment.
+> Enterprise Operations Intelligence, Observability, Incident Management, and Explainable Root-Cause Investigation Platform — built around the synthetic **Northstar Industrial Group** enterprise environment.
 
-PulseTrace connects technical failures across services, databases, queues, and jobs to **business processes, transactions, and operational consequences** — instead of presenting isolated infrastructure alerts.
+PulseTrace connects technical failures across services, databases, queues, scheduled jobs, and integrations directly to **business processes, transactions, and operational consequences** rather than emitting isolated infrastructure alerts.
 
-## Current Status (Milestone 1 — Phase 0 + Phase 1 Vertical Slice)
+## Version 1.0.0 Highlights
 
-- **Implemented & Verified Locally:**
-  - Repository foundation, modular architecture, ADRs, learning guides, and evaluation methodology.
-  - PulseTrace backend skeleton (FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic migrations, structured JSON logging, consistent error envelope, append-only audit log, CMDB graph API, Business Process & transaction trace API, `TelemetryStore` adapter boundary).
-  - Deterministic **Northstar Industrial Group** seed data (5 business units, 7 teams, 11 roles, 4 business process templates, CMDB topology with explicit upstream/downstream dependencies).
-  - **Phase 1 Order-to-Cash multi-service vertical slice** — **6 genuinely separate FastAPI HTTP services** (`api_gateway`, `order_service`, `inventory_service`, `payment_service`, `warehouse_service`, `finance_service`) communicating over real HTTP with W3C `traceparent` context propagation, OpenTelemetry SDK spans, idempotent payment capture, atomic stock reservation, shipment creation, invoicing, and accounting reconciliation.
-  - Deterministic seeded synthetic order generator (`simulator/traffic/order_generator.py`).
-  - Phase 0 enterprise React + TypeScript + Vite + Tailwind CSS workspace shell with dark/light theme and live API-backed views (Command Centre overview, Business Process Explorer, CMDB Dependency Explorer, Audit Log).
-  - Automated Pytest suites covering migrations, API contracts, error handling, CMDB graph traversal, transaction search, audit append-only enforcement, and real multi-process Order-to-Cash execution with trace-ID continuity.
-- **Prepared for Docker Hosts (Not Runtime-Verified on Current Dev Host):**
-  - `infra/docker/docker-compose.yml` + Dockerfiles + configs for PostgreSQL, OpenTelemetry Collector, Prometheus, Grafana Tempo, and Grafana Loki. (Docker and `psql` are not installed on the current Windows development host; local runs use SQLite WAL mode with Alembic parity.)
-- **Planned in Upcoming Phases:**
-  - Remaining 6 Northstar services (Customer Portal, Procurement, Integration Gateway, Notification, Scheduled Job Processor, Analytics), Scenario Laboratory (60+ definitions, 20+ executable faults, ground-truth isolation), anomaly detection, alert correlation, incident/problem/change workflows, explainable root-cause ranking, PulseQL typed investigation DSL + AI synthesis, RBAC authentication, and OpenTelemetry Demo external validation. See [ROADMAP.md](ROADMAP.md).
+- **13 Independent Simulated Services & 4 Executable Business Processes:** `Order-to-Cash`, `Procure-to-Pay`, `Record-to-Report`, and `Plan-to-Produce` running with W3C `traceparent` propagation, batched OTel export, transactional outbox, bounded retries, DLQ replay, and idempotent payment/inventory/ledger invariants.
+- **68 Incident Scenarios (`47 EXECUTABLE` / `21 DOCUMENTED_ONLY` / `10 Compound`):** Validated JSON catalogue (`evaluation/scenarios/catalogue.json`, `v2.0`) backed by 12 sandbox runtime fault hooks and strict ground-truth isolation.
+- **Explainable Detection, RCA & Benchmark v3:** Rolling MAD/EWMA/multi-signal anomaly detection, trace self-time + CMDB/observed dependency RCA, **Benchmark v3** (`param_generalisation` vs withheld-family `scenario_generalisation`, 8-tier RCA ablation incl. `perturbed_cmdb_graph`, confusion matrices, Wilson 95% CIs, reproducibility manifest).
+- **Enterprise Governance & Security:** 11-role RBAC, Scrypt password hashing, **`HttpOnly` session cookies (`pt_session`) + double-submit `X-CSRF-Token` + `Origin` validation**, cookie-based SSE (no `?token=` query strings), Redis-ready shared sliding-window rate limiter (`REDIS_URL` + strict prod guard), and SHA-256 hash-chained append-only audit log with verified NDJSON export (`GET /api/v1/audit/export`).
+- **PulseQL Typed DSL & AI Assistant:** Closed allowlisted AST compiler with static column typing, read-only SQLAlchemy compilation, prompt-injection tests, explicit `AI_PROVIDER` fallback accounting, and human-approved remediation proposals.
+- **Control-Plane Self-Observability (`/platform-health`):** Isolated internal health telemetry separating `pulsetrace_internal`, `northstar_enterprise`, and `external_otlp` (`ext-*`).
+- **OTLP/HTTP Interoperability:** Conformant JSON & Protobuf receivers for `traces`, `metrics`, and `logs` validated with an independent official OpenTelemetry SDK app (`scripts/independent_otel_app.py`).
+- **Operational Readiness:** Online SQLite backup/restore + SHA-256 manifest verification (`scripts/backup_restore.py`), dry-run retention service, external Locust/k6 load profiles (`infra/load/`), and local `httpx` smoke runner (`scripts/local_load_smoke.py`).
 
-## Architecture at a Glance
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system and data-flow Mermaid diagrams.
-
-```
-PulseTrace/
-├── backend/       # FastAPI control plane, CMDB, business processes, audit, TelemetryStore adapter
-├── simulator/     # Independent Northstar Industrial Group microservices + seeded traffic generator
-├── frontend/      # React + TypeScript + Vite + Tailwind enterprise workspace
-├── analytics/     # (Phase 4/6) Deterministic anomaly detection, correlation, root-cause ranking
-├── ai/            # (Phase 7) PulseQL typed DSL compiler, validator, planner, evidence synthesis
-├── evaluation/    # (Phase 9) Ground-truth isolated scenario evaluator & benchmarks
-├── infra/         # Docker Compose, Dockerfiles, OTel Collector, Prometheus, Tempo, Loki configs
-├── scripts/       # Local DB init/seed and multi-process vertical-slice runner
-└── docs/          # Architecture specs, ADRs, evaluation methodology, engineering learning guides
-```
-
-## Quick Start (Local, Without Docker)
+## Quick Start (Local Windows 11, No Docker Required)
 
 > **Prerequisites:** Python 3.11+ (verified on 3.13.14), Node 20+ (verified on 22.19.0).
 
 ```powershell
-# 1. Create virtual environment and install dependencies
+# 1. Create virtualenv & install dependencies
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 
-# 2. Initialize environment config
+# 2. Initialize config, run Alembic migrations (0005), & seed Northstar
 Copy-Item .env.example .env
+.\.venv\Scripts\python.exe scripts\init_local.py
 
-# 3. Run Alembic migrations and seed Northstar Industrial Group
-.\.venv\Scripts\python.exe scripts/init_local.py
+# 3. Start backend control plane + O2C simulation services (local sandbox enabled)
+$env:SIMULATOR_FAULT_INJECTION_ENABLED='true'
+$env:SIMULATOR_ENVIRONMENT_TAG='local-sandbox'
+.\.venv\Scripts\python.exe scripts\run_local_slice.py --group o2c
 
-# 4. Run the test suite (backend + real multi-process Order-to-Cash slice)
-.\.venv\Scripts\python.exe -m pytest -v
-
-# 5. Start the PulseTrace backend + 6 Order-to-Cash microservices locally
-.\.venv\Scripts\python.exe scripts/run_local_slice.py --generate-orders 5
-
-# 6. Start the frontend workspace (in a second terminal)
-cd frontend
+# 4. Start frontend workspace (in a second terminal)
+Set-Location frontend
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open `http://localhost:5173` for the PulseTrace workspace and `http://127.0.0.1:8000/docs` for the OpenAPI specification.
+Open `http://127.0.0.1:5173` (or OpenAPI at `http://127.0.0.1:8000/docs`). Follow [docs/demo-script.md](docs/demo-script.md) for the full guided walkthrough.
 
-## Quick Start (Docker Compose — Full Observability Stack)
+## Verification & Quality Commands
 
-On a host with Docker Compose installed:
-
-```bash
-cp .env.example .env
-docker compose -f infra/docker/docker-compose.yml up --build
+```powershell
+.\.venv\Scripts\python.exe -m ruff check backend simulator analytics evaluation ai scripts
+.\.venv\Scripts\python.exe -m pytest -v
+Set-Location frontend; npx tsc --noEmit; npm run build
+# Browser E2E + Visual QA across 18 routes & 5 viewports (requires live stack):
+$env:RUN_BROWSER_E2E='1'; .\.venv\Scripts\python.exe -m pytest backend\tests\test_browser_e2e.py backend\tests\test_ui_visual_qa.py -v
 ```
+
+## External / Docker / PostgreSQL / Redis Setup
+
+Docker Compose profiles (`core`, `sim`, `observability`, `full`), PostgreSQL 16 CI workflow, and Redis multi-worker rate limiting configuration are included under `infra/` and documented in [docs/deployment.md](docs/deployment.md) and [docs/data-lifecycle.md](docs/data-lifecycle.md).
 
 ## Documentation Index
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System design, diagrams, trust boundaries, module contracts
-- [REQUIREMENTS.md](REQUIREMENTS.md) — Scoped functional & non-functional requirements checklist
-- [ROADMAP.md](ROADMAP.md) — Phased implementation plan & live milestone status
-- [SECURITY.md](SECURITY.md) — Security controls, secret hygiene, fault-injection guardrails, PulseQL constraints
-- [docs/decisions/](docs/decisions/) — Architecture Decision Records (ADR-001 through ADR-006)
-- [docs/architecture/](docs/architecture/) — Deep-dive component specifications
-- [docs/evaluation/methodology.md](docs/evaluation/methodology.md) — Benchmark & ground-truth isolation design
-- [docs/learning/00-reading-guide.md](docs/learning/00-reading-guide.md) — Guided study roadmap & key source files
+- [RELEASE_NOTES_v1.0.md](RELEASE_NOTES_v1.0.md) & [CHANGELOG.md](CHANGELOG.md)
+- [docs/design-system.md](docs/design-system.md) — Locked v1.0 visual baseline tokens & layout rules
+- [docs/data-lifecycle.md](docs/data-lifecycle.md) — Retention policies, SQLite backup/restore, Postgres `pg_dump`/`pg_restore`
+- [docs/demo-script.md](docs/demo-script.md) — 8-minute interactive demo script
+- [docs/deployment.md](docs/deployment.md) — Docker Compose, PostgreSQL, Redis, migrations & operations guide
+- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) & [SECURITY.md](SECURITY.md) — Security review findings & hardened controls
+- [ARCHITECTURE.md](ARCHITECTURE.md), [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md)
 
-## Important Engineering Honesty Notes
+## Honest Environment & Engineering Boundaries
 
-- All data in Northstar Industrial Group is **100% synthetic**. No real customer, financial, or credential data is used.
-- Payment authorization/capture is simulated locally using deterministic rules and idempotency keys — never connected to real payment processors.
-- Local SQLite mode exists to run and verify real code on constrained hosts without Docker/PostgreSQL; production/Docker deployment targets PostgreSQL.
+- All Northstar Industrial Group data is **100% synthetic**; payments and integrations never contact real processors.
+- On the current Windows 11 development host (`8 GB RAM`), **Docker, PostgreSQL, Redis, Locust, and k6 are not installed**, and **`AI_LIVE_TEST_KEY` is unset**. PostgreSQL tests, live OpenAI smoke calls, and external Locust/k6 runs are therefore clearly gated/skipped rather than claimed as locally executed.

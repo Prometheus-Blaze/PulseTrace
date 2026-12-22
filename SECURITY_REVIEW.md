@@ -35,3 +35,13 @@ This security review audited PulseTrace's control-plane authentication, session 
 2. **In-Memory Sliding Window Rate Limiter:** Login attempt buckets (`_FAILED_LOGINS`) live per worker process. Multi-worker production deployments must back rate limiting with shared Redis counters.
 3. **Browser Token Persistence:** The React SPA stores short-lived bearer tokens in `localStorage` for local sandbox inspection and SSE authentication (`?token=`). Hardened internet-facing deployments should transition web sessions to `HttpOnly; Secure; SameSite=Strict` cookies and avoid query-string bearer tokens on SSE streams.
 4. **TLS Termination:** Uvicorn local processes serve plain HTTP on localhost; production deployments require TLS termination at the reverse proxy / ingress layer.
+
+---
+
+## 5. Version 1.0.0 Hardening Addendum
+
+Two items listed in Section 4 above have been addressed in **v1.0.0**:
+
+- **Browser Sessions & SSE Auth (Resolved):** Web sessions now use `HttpOnly` cookie `pt_session` + double-submit `pt_csrf` (`X-CSRF-Token`) + `Origin` validation on cookie-authenticated mutations. Raw bearer tokens are no longer stored in `localStorage` or passed via `?token=` on SSE streams (`EventSource(..., { withCredentials: true })`). `Authorization: Bearer` remains supported for CLI/API clients.
+- **Shared Rate Limiting (Adapter Implemented; Redis External-Only):** `backend/app/core/rate_limiter.py` implements an atomic Redis ZSET sliding-window backend (`REDIS_URL`) across login, admin user management, simulation/fault control, PulseQL, and AI investigation endpoints. In strict production mode (`PULSETRACE_ENV=production`, `ALLOW_IN_MEMORY_RATE_LIMIT=false`), startup refuses silent in-memory fallback. (Redis server itself is not installed on the local Windows dev host; verified with unit tests against a fake Redis pipeline.)
+- **Verified Audit Export:** `GET /api/v1/audit/export` streams `application/x-ndjson` with `X-Audit-Chain-Verified`, `X-Audit-Latest-Hash`, `X-Audit-Payload-SHA256`, and `X-Audit-Exported-Count` headers for periodic archival to external WORM storage.

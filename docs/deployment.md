@@ -86,8 +86,11 @@ docker compose -f infra/docker/docker-compose.yml --profile full up --build -d
 - **Secrets:** Never bake `AI_API_KEY`, `POSTGRES_PASSWORD`, or `PULSETRACE_INGEST_TOKEN` into images or `.env` committed to Git. Inject via orchestrator secret manager or CI secrets.
 - **Bootstrap:** After first migration/seed on a fresh environment, bootstrap the initial Enterprise Administrator via `POST /api/v1/auth/bootstrap` or `scripts/bootstrap_admin.py` (protected by DB locking so concurrent bootstraps yield HTTP `409`).
 - **Backups:**
-  - SQLite WAL: `sqlite3 data/pulsetrace.db ".backup 'data/pulsetrace_backup.db'"`
+  - SQLite WAL (scripted & verified in `test_backup_restore.py`): `python scripts/backup_restore.py backup --source data/pulsetrace.db --out-dir data/backups` and `restore` with SHA-256 manifest parity verification (`docs/data-lifecycle.md`).
   - PostgreSQL: `pg_dump -Fc -U pulsetrace pulsetrace > pulsetrace.dump` and restore via `pg_restore -d pulsetrace pulsetrace.dump`, followed by `GET /api/v1/audit/verify`.
+- **v1.0.0 Production Hardening Flags:**
+  - Set `PULSETRACE_ENV=production`, `AUTH_COOKIE_SECURE=true`, `REDIS_URL=redis://...`, and `ALLOW_IN_MEMORY_RATE_LIMIT=false` in multi-worker production deployments.
+  - External load profiles live in `infra/load/locustfile.py` and `infra/load/k6_smoke.js`; local lightweight smoke checks use `scripts/local_load_smoke.py`.
 - **Troubleshooting:**
   - Verify control plane readiness: `curl http://127.0.0.1:8000/api/v1/health`
   - Verify audit integrity: authenticated `GET /api/v1/audit/verify`
