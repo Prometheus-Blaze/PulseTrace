@@ -1,9 +1,15 @@
-# Prepared full-stack Docker Compose definition for PulseTrace Enterprise.
-# Note: NOT runtime-verified on the initial dev host where Docker/psql are absent.
+# Production-oriented Docker Compose topology for PulseTrace Enterprise with selective profiles:
+#   - core:          postgres + pulsetrace-backend + frontend (nginx proxy)
+#   - simulator:     all 13 isolated FastAPI business microservices
+#   - observability: otel-collector + prometheus + tempo + loki
+#   - full:          complete stack
+# Note: NOT runtime-verified locally where Docker Desktop is absent; validated via CI syntax/build.
 
 services:
   postgres:
     image: postgres:16-alpine
+    profiles: ["core", "simulator", "full"]
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pulsetrace}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pulsetrace_dev_only}
@@ -12,14 +18,17 @@ services:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+    mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pulsetrace}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pulsetrace} -d ${POSTGRES_DB:-pulsetrace}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
+    profiles: ["observability", "full"]
+    restart: unless-stopped
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
       - ../otel/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
@@ -27,135 +36,200 @@ services:
       - "4317:4317"
       - "4318:4318"
       - "8889:8889"
+    mem_limit: 256m
     depends_on:
       - tempo
       - loki
 
   prometheus:
     image: prom/prometheus:v2.55.0
+    profiles: ["observability", "full"]
+    restart: unless-stopped
     volumes:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
     ports:
       - "9090:9090"
+    mem_limit: 384m
 
   tempo:
     image: grafana/tempo:2.6.1
+    profiles: ["observability", "full"]
+    restart: unless-stopped
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ../tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
     ports:
       - "3200:3200"
+    mem_limit: 384m
 
   loki:
     image: grafana/loki:3.2.1
+    profiles: ["observability", "full"]
+    restart: unless-stopped
     command: ["-config.file=/etc/loki/loki-config.yaml"]
     volumes:
       - ../loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
     ports:
       - "3100:3100"
+    mem_limit: 384m
 
   pulsetrace-backend:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.backend
+    profiles: ["core", "simulator", "full"]
+    restart: unless-stopped
     environment:
+      PULSETRACE_ENV: ${PULSETRACE_ENV:-production}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
-      TELEMETRY_MODE: otlp
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      TELEMETRY_MODE: ${TELEMETRY_MODE:-local}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318/v1/traces}
       PROMETHEUS_URL: http://prometheus:9090
       TEMPO_URL: http://tempo:3200
       LOKI_URL: http://loki:3100
-      PULSETRACE_CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      PULSETRACE_CORS_ORIGINS: ${PULSETRACE_CORS_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
+      SIMULATOR_ENVIRONMENT_TAG: ${SIMULATOR_ENVIRONMENT_TAG:-container-sandbox}
+      AI_PROVIDER: ${AI_PROVIDER:-disabled}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
     ports:
       - "8000:8000"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     depends_on:
       postgres:
         condition: service_healthy
-      otel-collector:
-        condition: service_started
+
+  frontend:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.frontend
+    profiles: ["core", "simulator", "full"]
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    mem_limit: 128m
+    depends_on:
+      pulsetrace-backend:
+        condition: service_healthy
 
   inventory-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.inventory_service.main:app", "--host", "0.0.0.0", "--port", "8103"]
     environment:
+      SIM_PORT: "8103"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318/v1/traces}
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8103:8103"
+    mem_limit: 256m
     depends_on:
-      postgres:
+      pulsetrace-backend:
         condition: service_healthy
 
   order-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.order_service.main:app", "--host", "0.0.0.0", "--port", "8102"]
     environment:
+      SIM_PORT: "8102"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       INVENTORY_SERVICE_URL: http://inventory-service:8103
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8102:8102"
+    mem_limit: 256m
     depends_on:
-      - inventory-service
+      pulsetrace-backend:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
 
   payment-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.payment_service.main:app", "--host", "0.0.0.0", "--port", "8104"]
     environment:
+      SIM_PORT: "8104"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8104:8104"
+    mem_limit: 256m
     depends_on:
-      postgres:
+      pulsetrace-backend:
         condition: service_healthy
 
   warehouse-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.warehouse_service.main:app", "--host", "0.0.0.0", "--port", "8105"]
     environment:
+      SIM_PORT: "8105"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8105:8105"
+    mem_limit: 256m
     depends_on:
-      postgres:
+      pulsetrace-backend:
         condition: service_healthy
 
   finance-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.finance_service.main:app", "--host", "0.0.0.0", "--port", "8106"]
     environment:
+      SIM_PORT: "8106"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8106:8106"
+    mem_limit: 256m
     depends_on:
-      postgres:
+      pulsetrace-backend:
         condition: service_healthy
 
   api-gateway:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.api_gateway.main:app", "--host", "0.0.0.0", "--port", "8101"]
     environment:
+      SIM_PORT: "8101"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       ORDER_SERVICE_URL: http://order-service:8102
@@ -164,70 +238,85 @@ services:
       WAREHOUSE_SERVICE_URL: http://warehouse-service:8105
       FINANCE_SERVICE_URL: http://finance-service:8106
       INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8101:8101"
+    mem_limit: 256m
     depends_on:
-      - order-service
-      - payment-service
-      - warehouse-service
-      - finance-service
-      - integration-gateway
+      pulsetrace-backend:
+        condition: service_healthy
 
   notification-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.notification_service.main:app", "--host", "0.0.0.0", "--port", "8110"]
     environment:
+      SIM_PORT: "8110"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8110:8110"
+    mem_limit: 256m
     depends_on:
-      postgres:
+      pulsetrace-backend:
         condition: service_healthy
 
   integration-gateway:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.integration_gateway.main:app", "--host", "0.0.0.0", "--port", "8109"]
     environment:
+      SIM_PORT: "8109"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       NOTIFICATION_SERVICE_URL: http://notification-service:8110
       ANALYTICS_SERVICE_URL: http://analytics-service:8112
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8109:8109"
+    mem_limit: 256m
     depends_on:
-      - notification-service
+      pulsetrace-backend:
+        condition: service_healthy
 
   customer-portal:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.customer_portal.main:app", "--host", "0.0.0.0", "--port", "8107"]
     environment:
+      SIM_PORT: "8107"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       API_GATEWAY_URL: http://api-gateway:8101
       ORDER_SERVICE_URL: http://order-service:8102
       NOTIFICATION_SERVICE_URL: http://notification-service:8110
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8107:8107"
+    mem_limit: 256m
     depends_on:
-      - api-gateway
+      pulsetrace-backend:
+        condition: service_healthy
 
   procurement-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.procurement_service.main:app", "--host", "0.0.0.0", "--port", "8108"]
     environment:
+      SIM_PORT: "8108"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       WAREHOUSE_SERVICE_URL: http://warehouse-service:8105
@@ -235,77 +324,81 @@ services:
       FINANCE_SERVICE_URL: http://finance-service:8106
       PAYMENT_SERVICE_URL: http://payment-service:8104
       INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8108:8108"
+    mem_limit: 256m
     depends_on:
-      - warehouse-service
-      - inventory-service
-      - finance-service
-      - payment-service
-      - integration-gateway
+      pulsetrace-backend:
+        condition: service_healthy
 
   analytics-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.analytics_service.main:app", "--host", "0.0.0.0", "--port", "8112"]
     environment:
+      SIM_PORT: "8112"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       FINANCE_SERVICE_URL: http://finance-service:8106
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8112:8112"
+    mem_limit: 256m
     depends_on:
-      - finance-service
+      pulsetrace-backend:
+        condition: service_healthy
 
   job-scheduler:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.job_scheduler.main:app", "--host", "0.0.0.0", "--port", "8111"]
     environment:
+      SIM_PORT: "8111"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       FINANCE_SERVICE_URL: http://finance-service:8106
       ANALYTICS_SERVICE_URL: http://analytics-service:8112
       INVENTORY_SERVICE_URL: http://inventory-service:8103
       API_GATEWAY_URL: http://api-gateway:8101
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8111:8111"
+    mem_limit: 256m
     depends_on:
-      - finance-service
-      - analytics-service
+      pulsetrace-backend:
+        condition: service_healthy
 
   manufacturing-service:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.simulator
+    profiles: ["simulator", "full"]
+    restart: unless-stopped
     command: ["uvicorn", "simulator.services.manufacturing_service.main:app", "--host", "0.0.0.0", "--port", "8113"]
     environment:
+      SIM_PORT: "8113"
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       PULSETRACE_API_URL: http://pulsetrace-backend:8000
       INVENTORY_SERVICE_URL: http://inventory-service:8103
       FINANCE_SERVICE_URL: http://finance-service:8106
       INTEGRATION_GATEWAY_URL: http://integration-gateway:8109
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      SIMULATOR_FAULT_INJECTION_ENABLED: ${SIMULATOR_FAULT_INJECTION_ENABLED:-false}
     ports:
       - "8113:8113"
+    mem_limit: 256m
     depends_on:
-      - inventory-service
-      - finance-service
-      - integration-gateway
-
-  frontend:
-    build:
-      context: ../..
-      dockerfile: infra/docker/Dockerfile.frontend
-    ports:
-      - "8080:80"
-    depends_on:
-      - pulsetrace-backend
+      pulsetrace-backend:
+        condition: service_healthy
 
 volumes:
   pg_data:
+  prom_data:
+  tempo_data:
+  loki_data:

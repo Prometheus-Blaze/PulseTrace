@@ -353,7 +353,15 @@ def init_sim_db(
     service_name: str = "northstar-sim",
 ) -> None:
     """Create simulator tables and optionally seed catalog SKUs idempotently."""
-    engine = get_sim_engine(database_url, service_name=service_name)
+    resolved_url = (database_url or "").strip()
+    if not resolved_url:
+        resolved_url, _ = resolve_service_db_url(service_name)
+    if resolved_url.startswith("sqlite"):
+        engine = get_sim_engine(database_url, service_name=service_name)
+    else:
+        from simulator.common.service_db import get_service_engine
+
+        engine = get_service_engine(service_name)
     SimBase.metadata.create_all(bind=engine)
     if seed_skus:
         with Session(engine) as db:

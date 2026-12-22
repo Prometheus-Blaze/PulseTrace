@@ -215,8 +215,12 @@ def apply_db_fault_hook(target_service: str) -> None:
             time.sleep(delay_ms / 1000.0)
             span = trace.get_current_span()
             if span and span.is_recording():
+                from simulator.common.config import get_sim_settings
+
+                db_url = get_sim_settings().simulator_database_url or ""
+                db_sys = "postgresql" if db_url.startswith("postgresql") else "sqlite"
                 span.set_attribute("db.fault_delay_ms", delay_ms)
-                span.set_attribute("db.system", "sqlite")
+                span.set_attribute("db.system", db_sys)
         elif entry.fault_type == "pool_exhaustion":
             sem = _pool_semaphores.setdefault(target_service, threading.Semaphore(1))
             wait_s = min(max(entry.intensity, 100.0), 3000.0) / 1000.0

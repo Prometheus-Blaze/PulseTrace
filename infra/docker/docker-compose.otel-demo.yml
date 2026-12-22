@@ -1,0 +1,22 @@
+# Optional external OpenTelemetry Demo integration profile for PulseTrace Enterprise.
+# Connects upstream OpenTelemetry Demo workloads to PulseTrace's otel-collector / OTLP HTTP API
+# without modifying application source code or adding service-specific RCA rules.
+#
+# Usage on a container host with sufficient RAM (>= 12 GB recommended for full OTel Demo):
+#   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.otel-demo.yml --profile core --profile otel-demo up -d
+
+services:
+  otel-demo-collector-bridge:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    profiles: ["otel-demo", "full"]
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-bridge.yaml"]
+    volumes:
+      - ../otel/otel-collector-config.yaml:/etc/otelcol-bridge.yaml:ro
+    ports:
+      - "4319:4317"
+      - "4320:4318"
+    mem_limit: 256m
+    depends_on:
+      pulsetrace-backend:
+        condition: service_healthy

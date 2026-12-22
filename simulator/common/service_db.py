@@ -62,8 +62,16 @@ def get_service_engine(service_name: str) -> Engine:
         def _configure_pg_schema(dbapi_conn: Any, _rec: Any) -> None:
             cursor = dbapi_conn.cursor()
             cursor.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
-            cursor.execute(f'SET search_path TO "{schema}"')
+            cursor.execute(f'SET search_path TO "{schema}", public')
             cursor.close()
+            dbapi_conn.commit()
+
+        @event.listens_for(engine, "checkout")
+        def _ensure_pg_search_path(dbapi_conn: Any, _rec: Any, _proxy: Any) -> None:
+            cursor = dbapi_conn.cursor()
+            cursor.execute(f'SET search_path TO "{schema}", public')
+            cursor.close()
+            dbapi_conn.commit()
 
     @event.listens_for(engine, "before_cursor_execute")
     def _sandbox_db_fault_hook(

@@ -7,9 +7,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir ".[postgres]"
 
+COPY backend/__init__.py ./backend/__init__.py
+COPY backend/app/__init__.py ./backend/app/__init__.py
 COPY backend/app/core ./backend/app/core
-COPY backend/__init__.py backend/app/__init__.py ./backend/
 COPY simulator ./simulator
 
-# Override CMD per service in docker-compose.yml
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import os, urllib.request; port = os.getenv('SIM_PORT', '8101'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=3)" || exit 1
+
+# Override CMD & SIM_PORT per microservice in docker-compose.yml
 CMD ["uvicorn", "simulator.services.api_gateway.main:app", "--host", "0.0.0.0", "--port", "8101"]

@@ -1,0 +1,99 @@
+name: PulseTrace Enterprise CI
+
+on:
+  push:
+    branches: ["master", "main"]
+  pull_request:
+    branches: ["master", "main"]
+
+concurrency:
+  group: pulsetrace-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-lint-and-unit:
+    name: Python Lint, Migrations & Core Suites (SQLite WAL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+      - name: Install Python dependencies
+        run: pip install -e ".[dev,postgres]"
+      - name: Run Ruff lint
+        run: ruff check backend simulator analytics evaluation ai scripts
+      - name: Verify SQLite Alembic upgrade/downgrade chain
+        env:
+          DATABASE_URL: sqlite:///./data/ci_mig_check.db
+        run: |
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini downgrade base
+          alembic -c backend/alembic.ini upgrade head
+      - name: Run full non-Postgres backend & simulator test suites
+        run: pytest -v -m "not postgres and not e2e"
+
+  postgresql-integration:
+    name: PostgreSQL 16 Schema, Transaction, Concurrency & PulseQL Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pulsetrace
+          POSTGRES_PASSWORD: pulsetrace_ci_password
+          POSTGRES_DB: pulsetrace_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pulsetrace -d pulsetrace_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -e ".[dev,postgres]"
+      - name: Run PostgreSQL Alembic & transactional integration tests
+        env:
+          POSTGRES_TEST_URL: postgresql+psycopg://pulsetrace:pulsetrace_ci_password@localhost:5432/pulsetrace_ci
+        run: pytest -v -m postgres backend/tests/test_postgres_integration.py
+
+  frontend-typecheck-and-build:
+    name: React TypeScript Check & Production Vite Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies & verify build
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+  docker-compose-validate:
+    name: Validate Docker Compose Topologies & Core Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose profiles
+        run: |
+          docker compose -f infra/docker/docker-compose.yml --profile full config > /dev/null
+          docker compose -f infra/docker/docker-compose.yml --profile core config > /dev/null
+          docker compose -f infra/docker/docker-compose.yml --profile observability config > /dev/null
+      - name: Build core backend & frontend images
+        run: docker compose -f infra/docker/docker-compose.yml --profile core build pulsetrace-backend frontend
