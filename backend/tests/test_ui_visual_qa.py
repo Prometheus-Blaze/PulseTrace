@@ -12,7 +12,7 @@ from playwright.sync_api import Page, sync_playwright
 FRONTEND_URL = os.getenv("PULSETRACE_E2E_FRONTEND_URL", "http://127.0.0.1:5173")
 BACKEND_URL = os.getenv("PULSETRACE_E2E_BACKEND_URL", "http://127.0.0.1:8000")
 E2E_ADMIN_EMAIL = os.getenv("PULSETRACE_E2E_ADMIN_EMAIL", "admin@northstar.example")
-E2E_ADMIN_PASS = os.getenv("PULSETRACE_E2E_ADMIN_PASS", "Northstar-Live-Verify-947!")
+E2E_ADMIN_PASS = os.getenv("PULSETRACE_E2E_ADMIN_PASS", "")
 SHOT_DIR = Path(
     os.getenv(
         "PULSETRACE_TRACK7_SHOT_DIR",
@@ -103,6 +103,8 @@ def _assert_no_nested_vertical_table_scroll(page: Page, context_label: str) -> N
 def test_track7_visual_qa_responsive_and_scenario_table() -> None:
     if not os.getenv("RUN_BROWSER_E2E"):
         pytest.skip("Set RUN_BROWSER_E2E=1 to execute Track 7 browser visual QA.")
+    if not E2E_ADMIN_PASS:
+        pytest.skip("Set PULSETRACE_E2E_ADMIN_PASS to execute browser visual QA.")
     if not _stack_ready():
         pytest.skip("Live stack (:5173, :8000) is not running; skipping visual QA.")
 

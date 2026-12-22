@@ -242,6 +242,10 @@ def extract_bearer_token(request: Request, token_q: str | None = None) -> str | 
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
     if token_q:
+        from backend.app.core.config import get_settings
+
+        if get_settings().pulsetrace_env == "production":
+            return None
         return token_q.strip()
     return None
 

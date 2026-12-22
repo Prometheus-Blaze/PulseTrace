@@ -25,6 +25,20 @@ services:
       timeout: 5s
       retries: 12
 
+  redis:
+    image: redis:7-alpine
+    profiles: ["core", "simulator", "full"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
     profiles: ["observability", "full"]
@@ -86,6 +100,10 @@ services:
       PULSETRACE_ENV: ${PULSETRACE_ENV:-production}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
       SIMULATOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pulsetrace}:${POSTGRES_PASSWORD:-pulsetrace_dev_only}@postgres:5432/${POSTGRES_DB:-pulsetrace}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      ALLOW_IN_MEMORY_RATE_LIMIT: ${ALLOW_IN_MEMORY_RATE_LIMIT:-false}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      PULSETRACE_INGEST_TOKEN: ${PULSETRACE_INGEST_TOKEN:-}
       TELEMETRY_MODE: ${TELEMETRY_MODE:-local}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318/v1/traces}
       PROMETHEUS_URL: http://prometheus:9090
@@ -107,6 +125,8 @@ services:
       retries: 10
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:
@@ -399,6 +419,7 @@ services:
 
 volumes:
   pg_data:
+  redis_data:
   prom_data:
   tempo_data:
   loki_data:

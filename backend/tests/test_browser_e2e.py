@@ -18,7 +18,7 @@ FRONTEND_URL = os.getenv("PULSETRACE_E2E_FRONTEND_URL", "http://127.0.0.1:5173")
 BACKEND_URL = os.getenv("PULSETRACE_E2E_BACKEND_URL", "http://127.0.0.1:8000")
 PAYMENT_URL = os.getenv("PAYMENT_SERVICE_URL", "http://127.0.0.1:8104")
 E2E_ADMIN_EMAIL = os.getenv("PULSETRACE_E2E_ADMIN_EMAIL", "admin@northstar.example")
-E2E_ADMIN_PASS = os.getenv("PULSETRACE_E2E_ADMIN_PASS", "Northstar-Live-Verify-947!")
+E2E_ADMIN_PASS = os.getenv("PULSETRACE_E2E_ADMIN_PASS", "")
 DEFAULT_SHOT_DIR = (
     r"C:\Users\adity\.gemini\antigravity\brain\277a3523-bfdd-4dcb-9666-abbf44b2f4d6"
     r"\scratch\screenshots"
@@ -74,6 +74,8 @@ def _live_stack_ready() -> bool:
 
 @pytest.mark.e2e
 def test_live_browser_full_experiment_and_phase3_workflows() -> None:
+    if not E2E_ADMIN_PASS:
+        pytest.skip("Set PULSETRACE_E2E_ADMIN_PASS to execute live browser E2E.")
     if not _live_stack_ready():
         pytest.skip(
             "Live stack (Vite :5173, Backend :8000, O2C :8101-8110) "

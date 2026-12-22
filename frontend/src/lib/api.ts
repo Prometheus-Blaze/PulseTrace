@@ -238,7 +238,13 @@ export interface OtlpLogRecordItem {
   observed_at: string;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
+const rawApiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
+const API_BASE =
+  rawApiBase !== undefined && rawApiBase.trim() !== ""
+    ? rawApiBase.replace(/\/+$/, "")
+    : import.meta.env.PROD
+      ? ""
+      : "http://127.0.0.1:8000";
 const LEGACY_TOKEN_STORAGE_KEY = "pt-auth-token";
 const CSRF_COOKIE_NAME = "pt_csrf";
 
