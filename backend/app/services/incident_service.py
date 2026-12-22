@@ -274,8 +274,7 @@ def ensure_incident_for_alert(
             source_service=alert.source_service,
             reference_id=alert.alert_key,
             summary=(
-                f"{alert.metric_name} = {alert.observed_value} "
-                f"(threshold {alert.threshold_value})"
+                f"{alert.metric_name} = {alert.observed_value} (threshold {alert.threshold_value})"
             ),
             data_json=alert.evidence_json,
         )
@@ -417,6 +416,7 @@ def correlate_anomalies_to_incidents(
         alerts_out.append(
             {
                 "alert_key": alert.alert_key,
+                "source_service": alert.source_service,
                 "created": alert_created,
                 "incident_key": inc.incident_key,
                 "incident_created": inc_created,

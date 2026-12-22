@@ -72,9 +72,7 @@ def upgrade() -> None:
     op.create_index("ix_fault_injections_experiment_id", "fault_injections", ["experiment_id"])
     op.create_index("ix_fault_injections_target_service", "fault_injections", ["target_service"])
     op.create_index("ix_fault_injections_active", "fault_injections", ["active"])
-    op.create_index(
-        "ix_fault_active_target", "fault_injections", ["active", "target_service"]
-    )
+    op.create_index("ix_fault_active_target", "fault_injections", ["active", "target_service"])
 
     op.create_table(
         "incidents",

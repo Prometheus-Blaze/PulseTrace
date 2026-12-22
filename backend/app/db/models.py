@@ -319,7 +319,65 @@ class AuditEvent(Base):
     resource_id: Mapped[str] = mapped_column(String(120), nullable=False)
     request_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    sequence_no: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
+    prev_hash: Mapped[str] = mapped_column(String(64), default="0" * 64, nullable=False)
+    event_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class TelemetryMetricSample(Base):
+    """Ingested OTLP/HTTP metric data point normalized from external SDKs or Collector."""
+
+    __tablename__ = "telemetry_metric_samples"
+    __table_args__ = (
+        Index("ix_tel_metrics_svc_name_ts", "service_name", "metric_name", "recorded_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    service_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    metric_type: Mapped[str] = mapped_column(String(30), nullable=False, default="gauge")
+    unit: Mapped[str] = mapped_column(String(40), nullable=False, default="1")
+    value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sample_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attributes_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    resource_attributes_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class TelemetryLogRecord(Base):
+    """Ingested OTLP/HTTP structured log record with trace correlation identifiers."""
+
+    __tablename__ = "telemetry_log_records"
+    __table_args__ = (
+        Index("ix_tel_logs_svc_ts", "service_name", "observed_at"),
+        Index("ix_tel_logs_trace_ts", "trace_id", "observed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    span_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    service_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    severity_text: Mapped[str] = mapped_column(String(20), nullable=False, default="INFO")
+    severity_number: Mapped[int] = mapped_column(Integer, nullable=False, default=9)
+    body: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    attributes_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    resource_attributes_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    observed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
 
@@ -581,9 +639,7 @@ class EvaluationGroundTruth(Base):
     """Isolated ground-truth record for post-experiment evaluation (ADR-005)."""
 
     __tablename__ = "evaluation_ground_truth"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "experiment_id", name="uq_eval_org_exp"),
-    )
+    __table_args__ = (UniqueConstraint("organization_id", "experiment_id", name="uq_eval_org_exp"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     organization_id: Mapped[int] = mapped_column(
@@ -654,9 +710,7 @@ class ProblemRecord(Base):
     assignee: Mapped[str | None] = mapped_column(String(160), nullable=True)
     affected_services_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     affected_processes_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
-    linked_incident_keys_json: Mapped[list[str]] = mapped_column(
-        JSON, default=list, nullable=False
-    )
+    linked_incident_keys_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
@@ -688,14 +742,10 @@ class ChangeRequest(Base):
     implementation_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     validation_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     rollback_plan: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    scheduled_start: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    scheduled_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     scheduled_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deployed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    linked_incident_keys_json: Mapped[list[str]] = mapped_column(
-        JSON, default=list, nullable=False
-    )
+    linked_incident_keys_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
@@ -716,9 +766,7 @@ class RunbookDocument(Base):
     )
     runbook_key: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
-    category: Mapped[str] = mapped_column(
-        String(40), nullable=False, default="IncidentResponse"
-    )
+    category: Mapped[str] = mapped_column(String(40), nullable=False, default="IncidentResponse")
     version: Mapped[str] = mapped_column(String(20), nullable=False, default="1.0.0")
     risk_level: Mapped[str] = mapped_column(String(20), nullable=False, default="Low")
     requires_approval: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -739,9 +787,7 @@ class RunbookExecution(Base):
     """Audited execution record for allowlisted runbook actions."""
 
     __tablename__ = "runbook_executions"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "execution_key", name="uq_rbe_org_key"),
-    )
+    __table_args__ = (UniqueConstraint("organization_id", "execution_key", name="uq_rbe_org_key"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     organization_id: Mapped[int] = mapped_column(

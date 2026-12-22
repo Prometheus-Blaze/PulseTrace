@@ -86,9 +86,7 @@ def reconcile_expired_faults(db: Session, organization_id: int) -> int:
     expired_count = 0
     for row in active_rows:
         exp = (
-            row.expires_at.replace(tzinfo=UTC)
-            if row.expires_at.tzinfo is None
-            else row.expires_at
+            row.expires_at.replace(tzinfo=UTC) if row.expires_at.tzinfo is None else row.expires_at
         )
         if exp <= now:
             row.active = False

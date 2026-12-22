@@ -25,5 +25,7 @@
 
 - **Zero default plaintext passwords:** `seed_northstar` seeds the 11 enterprise roles with `password_hash=None`. Initial admin password must be configured via `POST /api/v1/auth/bootstrap` (valid only once while zero users have passwords) or `scripts/bootstrap_admin.py`.
 - **Memory-hard password hashing:** `hashlib.scrypt` (`n=16384, r=8, p=1`) with unique 16-byte random salts and `hmac.compare_digest` verification.
-- **Revocable bearer sessions:** Cryptographic tokens (`ptk_*`) are hashed via SHA-256 into `auth_sessions` (`expires_at` 12h, immediate invalidation on logout or account deactivation).
-- **Authoritative backend enforcement:** Protected read and mutation endpoints enforce `get_current_user` and `require_permission(...)` across all 11 enterprise roles (`Enterprise Administrator` through `Executive Read-Only User`).
+- **Hardened session lifecycle:** Cryptographic tokens (`ptk_*`) stored as SHA-256 hashes in `auth_sessions` (`expires_at` configurable, atomic bootstrap serialization, sliding-window login rate limiting returning HTTP `429`, `POST /auth/change-password` and `POST /auth/rotate-session` token revocation, and automatic invalidation on logout, role change, or deactivation).
+- **Multi-organization tenant isolation:** Authenticated requests bind dynamically to the user's owning tenant (`Organization`) and reject cross-tenant `X-Organization-Slug` spoofing (`HTTP 403`).
+- **SHA-256 Hash-Chained Audit Log:** Migration `0005` adds `sequence_no`, `prev_hash`, and `event_hash` verified via `GET /api/v1/audit/verify`, alongside ORM mutation/deletion blocks (`SECURITY_REVIEW.md`).
+- **Optional OTLP Ingest Authentication:** Configuring `PULSETRACE_INGEST_TOKEN` requires `X-PulseTrace-Ingest-Token` or bearer auth on telemetry ingestion routes (`otlp_max_payload_bytes` defaults to `5 MiB`).

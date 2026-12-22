@@ -59,9 +59,7 @@ def get_fault_catalog(
         "sandbox_enabled": guard.enabled,
         "environment_tag": guard.environment_tag,
         "supported_services": sorted(get_service_url_map().keys()),
-        "fault_types": [
-            {"fault_type": k, **v} for k, v in SUPPORTED_FAULT_TYPES.items()
-        ],
+        "fault_types": [{"fault_type": k, **v} for k, v in SUPPORTED_FAULT_TYPES.items()],
     }
 
 

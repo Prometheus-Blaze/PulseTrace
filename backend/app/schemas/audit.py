@@ -8,6 +8,7 @@ class AuditEventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    sequence_no: int
     actor_type: str
     actor_id: str
     action: str
@@ -15,4 +16,6 @@ class AuditEventOut(BaseModel):
     resource_id: str
     request_id: str | None
     details_json: dict[str, Any]
+    prev_hash: str
+    event_hash: str
     occurred_at: datetime

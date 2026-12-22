@@ -61,6 +61,7 @@ def _error_response(
     message: str,
     request_id: str | None,
     details: dict[str, Any] | list[Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     payload: dict[str, Any] = {
         "error": {
@@ -71,7 +72,7 @@ def _error_response(
     }
     if details is not None:
         payload["error"]["details"] = details
-    return JSONResponse(status_code=status_code, content=payload)
+    return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -122,6 +123,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             code=code_map.get(exc.status_code, "HTTP_ERROR"),
             message=str(exc.detail),
             request_id=getattr(request.state, "request_id", None),
+            headers=dict(exc.headers) if exc.headers else None,
         )
 
     @app.exception_handler(Exception)

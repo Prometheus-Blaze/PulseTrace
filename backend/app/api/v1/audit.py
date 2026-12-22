@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -29,3 +31,13 @@ def list_audit_events(
         limit=limit,
     )
     return [AuditEventOut.model_validate(ev) for ev in events]
+
+
+@router.get("/verify")
+def verify_audit_log_chain(
+    _user: User = Depends(require_permission("audit:read")),
+    db: Session = Depends(get_db),
+    org: Organization = Depends(get_default_org),
+) -> dict[str, Any]:
+    """Verify cryptographic hash-chain integrity across append-only audit events."""
+    return audit_service.verify_audit_chain(db, organization_id=org.id)

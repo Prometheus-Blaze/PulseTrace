@@ -35,6 +35,9 @@ def migrated_db(temp_db_url: str) -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def anon_client(migrated_db: Session) -> Generator[TestClient, None, None]:
+    from backend.app.api.v1.auth import reset_login_rate_limits
+
+    reset_login_rate_limits()
     app = create_app()
 
     def _override_db() -> Generator[Session, None, None]:
@@ -44,6 +47,7 @@ def anon_client(migrated_db: Session) -> Generator[TestClient, None, None]:
     with TestClient(app) as tc:
         yield tc
     app.dependency_overrides.clear()
+    reset_login_rate_limits()
 
 
 @pytest.fixture()

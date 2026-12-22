@@ -13,7 +13,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import AuthSession, Organization, User
-from backend.app.db.seed import NORTHSTAR_SLUG
 from backend.app.db.session import get_db
 
 ALL_ROLES: list[str] = [
@@ -189,19 +188,44 @@ def hash_session_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def create_user_session(db: Session, user: User, *, ttl_hours: int = 12) -> tuple[str, AuthSession]:
+def create_user_session(
+    db: Session, user: User, *, ttl_hours: int | None = None
+) -> tuple[str, AuthSession]:
+    from backend.app.core.config import get_settings
+
+    effective_ttl = ttl_hours if ttl_hours is not None else get_settings().auth_session_ttl_hours
     raw_token = f"ptk_{secrets.token_urlsafe(32)}"
     now = datetime.now(UTC)
     session_row = AuthSession(
         organization_id=user.organization_id,
         user_id=user.id,
         token_hash=hash_session_token(raw_token),
-        expires_at=now + timedelta(hours=ttl_hours),
+        expires_at=now + timedelta(hours=effective_ttl),
     )
     db.add(session_row)
     db.commit()
     db.refresh(session_row)
     return raw_token, session_row
+
+
+def revoke_user_sessions(
+    db: Session, user_id: int, *, exclude_token_hash: str | None = None
+) -> int:
+    """Revoke active bearer sessions for a user upon rotation, deactivation, or downgrade."""
+    now = datetime.now(UTC)
+    sessions = db.scalars(
+        select(AuthSession).where(
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+        )
+    ).all()
+    count = 0
+    for s in sessions:
+        if exclude_token_hash and s.token_hash == exclude_token_hash:
+            continue
+        s.revoked_at = now
+        count += 1
+    return count
 
 
 def permissions_for_role(role: str) -> set[str]:
@@ -213,7 +237,7 @@ def has_permission(user: User, permission: str) -> bool:
     return "*" in perms or permission in perms
 
 
-def _extract_bearer_token(request: Request, token_q: str | None) -> str | None:
+def extract_bearer_token(request: Request, token_q: str | None = None) -> str | None:
     auth = request.headers.get("Authorization", "")
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
@@ -222,17 +246,14 @@ def _extract_bearer_token(request: Request, token_q: str | None) -> str | None:
     return None
 
 
-def get_current_user(
+def resolve_authenticated_session(
     request: Request,
-    token: str | None = Query(default=None),
-    db: Session = Depends(get_db),
-) -> User:
-    raw_token = _extract_bearer_token(request, token)
+    token_q: str | None,
+    db: Session,
+) -> tuple[User, Organization, AuthSession] | None:
+    raw_token = extract_bearer_token(request, token_q)
     if not raw_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication credentials required.",
-        )
+        return None
 
     sess = db.scalar(
         select(AuthSession).where(AuthSession.token_hash == hash_session_token(raw_token))
@@ -251,14 +272,44 @@ def get_current_user(
             detail="Session token expired.",
         )
 
-    org = db.scalar(select(Organization).where(Organization.slug == NORTHSTAR_SLUG))
     user = db.get(User, sess.user_id)
-    if user is None or not user.is_active or (org and user.organization_id != org.id):
+    if user is None or not user.is_active or user.organization_id != sess.organization_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account inactive or outside tenant boundary.",
         )
-    return user
+
+    org = db.get(Organization, user.organization_id)
+    if org is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tenant organization missing.",
+        )
+
+    requested_slug = request.headers.get("X-Organization-Slug", "").strip()
+    if requested_slug and requested_slug != org.slug:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Cross-organization access denied: token belongs to '{org.slug}', "
+                f"not '{requested_slug}'."
+            ),
+        )
+    return user, org, sess
+
+
+def get_current_user(
+    request: Request,
+    token: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> User:
+    resolved = resolve_authenticated_session(request, token, db)
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication credentials required.",
+        )
+    return resolved[0]
 
 
 def require_permission(permission: str) -> Any:
