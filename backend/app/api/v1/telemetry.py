@@ -5,20 +5,28 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from analytics.detector import compute_telemetry_metrics
+from backend.app.adapters.otlp_adapter import (
+    parse_otlp_logs,
+    parse_otlp_metrics,
+    parse_otlp_traces,
+)
 from backend.app.adapters.telemetry_store import SpanRecord, TelemetryStore
 from backend.app.api.deps import get_db, get_default_org, get_telemetry_store
+from backend.app.core.config import get_settings
 from backend.app.core.rbac import get_current_user
 from backend.app.db.models import (
     Alert,
     FaultInjection,
     Incident,
     Organization,
+    TelemetryLogRecord,
+    TelemetryMetricSample,
     TelemetrySpan,
     User,
 )
@@ -26,6 +34,21 @@ from backend.app.db.session import SessionLocal
 from backend.app.schemas.telemetry import SpanIngestBatch, SpanOut
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
+
+
+def _verify_ingest_token(request: Request) -> None:
+    expected = get_settings().pulsetrace_ingest_token.strip()
+    if not expected:
+        return
+    hdr_tok = request.headers.get("X-PulseTrace-Ingest-Token", "").strip()
+    auth = request.headers.get("Authorization", "")
+    bearer_tok = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if hdr_tok == expected or bearer_tok == expected:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Valid ingest token required when PULSETRACE_INGEST_TOKEN is configured.",
+    )
 
 
 def _normalize_status(raw: str) -> str:
@@ -38,9 +61,11 @@ def _normalize_status(raw: str) -> str:
 @router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
 def ingest_spans(
     payload: SpanIngestBatch,
+    request: Request,
     org: Organization = Depends(get_default_org),
     store: TelemetryStore = Depends(get_telemetry_store),
 ) -> dict[str, int]:
+    _verify_ingest_token(request)
     batch_res = payload.resource_attributes or {}
     records: list[SpanRecord] = []
     for span in payload.spans:
@@ -81,63 +106,168 @@ def ingest_spans(
     return {"accepted": accepted}
 
 
-def _otlp_attrs_to_dict(attrs: list[dict[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for item in attrs:
-        key = str(item.get("key", ""))
-        val_obj = item.get("value", {})
-        if not key or not isinstance(val_obj, dict):
-            continue
-        for vtype in ("stringValue", "intValue", "doubleValue", "boolValue"):
-            if vtype in val_obj:
-                out[key] = val_obj[vtype]
-                break
-    return out
-
-
 @router.post("/otlp/v1/traces", status_code=status.HTTP_202_ACCEPTED)
-def ingest_otlp_json_traces(
-    payload: dict[str, Any],
+async def ingest_otlp_traces(
+    request: Request,
     org: Organization = Depends(get_default_org),
     store: TelemetryStore = Depends(get_telemetry_store),
 ) -> dict[str, Any]:
-    """Standard OTLP/HTTP JSON trace receiver compatible with external OTel SDKs & Collector."""
-    records: list[SpanRecord] = []
-    for res_span in payload.get("resourceSpans", []):
-        res_attrs = _otlp_attrs_to_dict(res_span.get("resource", {}).get("attributes", []))
-        svc_name = str(res_attrs.get("service.name") or "external-otel-service")
-        for scope_span in res_span.get("scopeSpans", []):
-            for sp in scope_span.get("spans", []):
-                start_ns = int(sp.get("startTimeUnixNano", 0))
-                end_ns = int(sp.get("endTimeUnixNano", start_ns))
-                dur_ms = max(0.0, (end_ns - start_ns) / 1_000_000.0)
-                started_dt = (
-                    datetime.fromtimestamp(start_ns / 1_000_000_000.0, tz=UTC)
-                    if start_ns > 0
-                    else datetime.now(UTC)
-                )
-                sp_attrs = _otlp_attrs_to_dict(sp.get("attributes", []))
-                for k, v in res_attrs.items():
-                    if k not in sp_attrs:
-                        sp_attrs[k] = v
-                st_code_raw = str(sp.get("status", {}).get("code", "1"))
-                records.append(
-                    SpanRecord(
-                        trace_id=str(sp.get("traceId", ""))[:64],
-                        span_id=str(sp.get("spanId", ""))[:32],
-                        parent_span_id=str(sp["parentSpanId"])[:32]
-                        if sp.get("parentSpanId")
-                        else None,
-                        service_name=svc_name,
-                        operation_name=str(sp.get("name", "otel.operation"))[:160],
-                        status_code=_normalize_status(st_code_raw),
-                        duration_ms=round(dur_ms, 2),
-                        attributes=sp_attrs,
-                        started_at=started_dt,
-                    )
-                )
+    """Conformant OTLP/HTTP trace receiver supporting JSON and Protobuf payloads."""
+    _verify_ingest_token(request)
+    raw_body = await request.body()
+    content_type = request.headers.get("Content-Type", "application/json")
+    records, fmt = parse_otlp_traces(
+        content_type=content_type,
+        raw_body=raw_body,
+        max_bytes=get_settings().otlp_max_payload_bytes,
+    )
     accepted = store.write_spans(org.id, records) if records else 0
-    return {"accepted": accepted, "format": "otlp_json_v1"}
+    return {"accepted": accepted, "format": fmt, "partialSuccess": {}}
+
+
+@router.post("/otlp/v1/metrics", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_otlp_metrics(
+    request: Request,
+    org: Organization = Depends(get_default_org),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Conformant OTLP/HTTP metric receiver supporting counters, gauges, and histograms."""
+    _verify_ingest_token(request)
+    raw_body = await request.body()
+    content_type = request.headers.get("Content-Type", "application/json")
+    samples, fmt = parse_otlp_metrics(
+        content_type=content_type,
+        raw_body=raw_body,
+        max_bytes=get_settings().otlp_max_payload_bytes,
+    )
+    for s in samples:
+        db.add(
+            TelemetryMetricSample(
+                organization_id=org.id,
+                service_name=s.service_name,
+                metric_name=s.metric_name,
+                metric_type=s.metric_type,
+                unit=s.unit,
+                value=s.value,
+                sample_count=s.sample_count,
+                attributes_json=s.attributes,
+                resource_attributes_json=s.resource_attributes,
+                recorded_at=s.recorded_at,
+            )
+        )
+    if samples:
+        db.commit()
+    return {"accepted": len(samples), "format": fmt, "partialSuccess": {}}
+
+
+@router.post("/otlp/v1/logs", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_otlp_logs(
+    request: Request,
+    org: Organization = Depends(get_default_org),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Conformant OTLP/HTTP structured log receiver with trace/span correlation."""
+    _verify_ingest_token(request)
+    raw_body = await request.body()
+    content_type = request.headers.get("Content-Type", "application/json")
+    logs_in, fmt = parse_otlp_logs(
+        content_type=content_type,
+        raw_body=raw_body,
+        max_bytes=get_settings().otlp_max_payload_bytes,
+    )
+    for lr in logs_in:
+        db.add(
+            TelemetryLogRecord(
+                organization_id=org.id,
+                trace_id=lr.trace_id,
+                span_id=lr.span_id,
+                service_name=lr.service_name,
+                severity_text=lr.severity_text,
+                severity_number=lr.severity_number,
+                body=lr.body,
+                attributes_json=lr.attributes,
+                resource_attributes_json=lr.resource_attributes,
+                observed_at=lr.observed_at,
+            )
+        )
+    if logs_in:
+        db.commit()
+    return {"accepted": len(logs_in), "format": fmt, "partialSuccess": {}}
+
+
+@router.get("/otlp-metrics")
+def list_otlp_metrics(
+    service_name: str | None = Query(default=None, max_length=100),
+    metric_name: str | None = Query(default=None, max_length=160),
+    window_minutes: int = Query(default=60, ge=1, le=1440),
+    limit: int = Query(default=100, ge=1, le=500),
+    _user: User = Depends(get_current_user),
+    org: Organization = Depends(get_default_org),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
+    stmt = select(TelemetryMetricSample).where(
+        TelemetryMetricSample.organization_id == org.id,
+        TelemetryMetricSample.recorded_at >= since,
+    )
+    if service_name:
+        stmt = stmt.where(TelemetryMetricSample.service_name == service_name)
+    if metric_name:
+        stmt = stmt.where(TelemetryMetricSample.metric_name == metric_name)
+    rows = db.scalars(stmt.order_by(desc(TelemetryMetricSample.recorded_at)).limit(limit)).all()
+    return [
+        {
+            "id": r.id,
+            "service_name": r.service_name,
+            "metric_name": r.metric_name,
+            "metric_type": r.metric_type,
+            "unit": r.unit,
+            "value": r.value,
+            "sample_count": r.sample_count,
+            "attributes": r.attributes_json,
+            "recorded_at": r.recorded_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.get("/logs")
+def list_otlp_logs(
+    service_name: str | None = Query(default=None, max_length=100),
+    trace_id: str | None = Query(default=None, max_length=64),
+    severity: str | None = Query(default=None, max_length=20),
+    window_minutes: int = Query(default=60, ge=1, le=1440),
+    limit: int = Query(default=100, ge=1, le=500),
+    _user: User = Depends(get_current_user),
+    org: Organization = Depends(get_default_org),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
+    stmt = select(TelemetryLogRecord).where(
+        TelemetryLogRecord.organization_id == org.id,
+        TelemetryLogRecord.observed_at >= since,
+    )
+    if service_name:
+        stmt = stmt.where(TelemetryLogRecord.service_name == service_name)
+    if trace_id:
+        stmt = stmt.where(TelemetryLogRecord.trace_id == trace_id)
+    if severity:
+        stmt = stmt.where(TelemetryLogRecord.severity_text == severity.upper())
+    rows = db.scalars(stmt.order_by(desc(TelemetryLogRecord.observed_at)).limit(limit)).all()
+    return [
+        {
+            "id": r.id,
+            "trace_id": r.trace_id,
+            "span_id": r.span_id,
+            "service_name": r.service_name,
+            "severity_text": r.severity_text,
+            "severity_number": r.severity_number,
+            "body": r.body,
+            "attributes": r.attributes_json,
+            "observed_at": r.observed_at.isoformat(),
+        }
+        for r in rows
+    ]
 
 
 @router.get("/traces/{trace_id}", response_model=list[SpanOut])
