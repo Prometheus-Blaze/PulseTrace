@@ -108,8 +108,19 @@ def analyze_incident_rca(
     *,
     affected_service: str,
     window_minutes: int = 15,
+    ablation_mode: str = "full",
 ) -> dict[str, Any]:
-    """Produce multi-signal explainable root-cause candidates without reading ground truth."""
+    """Produce multi-signal explainable root-cause candidates without reading ground truth.
+
+    Supports ablation_mode in:
+      - "telemetry_only": raw inclusive latency & error rate only
+      - "plus_dependencies": + CMDB/observed dependency graph & temporal precedence
+      - "plus_trace_attribution": + trace self-time, leaf error origination, DB evidence
+      - "full": + business transaction attribution, changes, DLQ/jobs, recurrence
+    """
+    use_deps = ablation_mode in {"plus_dependencies", "plus_trace_attribution", "full"}
+    use_trace_attr = ablation_mode in {"plus_trace_attribution", "full"}
+    use_full_events = ablation_mode == "full"
     now = datetime.now(UTC)
     since = now - timedelta(minutes=max(1, window_minutes))
 
@@ -148,6 +159,7 @@ def analyze_incident_rca(
                 pass
 
     # Compute trace-level self-time, observed runtime dependency edges, and leaf error counts
+    earliest_anomaly_ts: dict[str, datetime] = {}
     for tspans in by_trace.values():
         span_by_id = {s.span_id: s for s in tspans}
         children_by_parent: dict[str, list[TelemetrySpan]] = defaultdict(list)
@@ -162,23 +174,23 @@ def analyze_incident_rca(
             child_sum = sum(float(c.duration_ms) for c in children_by_parent.get(s.span_id, []))
             self_ms = max(0.0, float(s.duration_ms) - child_sum)
             self_time_by_svc[s.service_name].append(self_ms)
+            is_leaf_err = False
             if s.status_code.upper() == "ERROR":
                 has_err_child = any(
                     c.status_code.upper() == "ERROR" for c in children_by_parent.get(s.span_id, [])
                 )
                 if not has_err_child:
                     leaf_error_count[s.service_name] += 1
-
-    # Earliest anomalous span per service for temporal precedence analysis
-    earliest_anomaly_ts: dict[str, datetime] = {}
-    for sp in spans:
-        if float(sp.duration_ms) >= 300.0 or sp.status_code.upper() == "ERROR":
-            ts = _ensure_utc(sp.started_at)
-            if (
-                sp.service_name not in earliest_anomaly_ts
-                or ts < earliest_anomaly_ts[sp.service_name]
-            ):
-                earliest_anomaly_ts[sp.service_name] = ts
+                    is_leaf_err = True
+            # Earliest anomaly timestamp tracks anomalous self-work (leaf errors or self latency),
+            # preventing pure upstream wrapper spans from falsely winning temporal precedence.
+            if self_ms >= 250.0 or is_leaf_err:
+                ts = _ensure_utc(s.started_at)
+                if (
+                    s.service_name not in earliest_anomaly_ts
+                    or ts < earliest_anomaly_ts[s.service_name]
+                ):
+                    earliest_anomaly_ts[s.service_name] = ts
 
     global_earliest_svc: str | None = None
     if earliest_anomaly_ts:
@@ -378,38 +390,52 @@ def analyze_incident_rca(
         cause_category = "service_degradation"
 
         # 1. Dependency / target alignment
-        if svc == affected_service:
-            breakdown["dependency_topology"] += 22.0
-            reasons.append(f"Alerted target service ({svc})")
-        elif svc in cmdb_impact["downstream_services"] or any(
-            edge == (affected_service, svc) for edge in observed_edges
-        ):
-            breakdown["dependency_topology"] += 18.0
-            reasons.append(f"Observed/CMDB downstream dependency of {affected_service}")
+        if use_deps:
+            if svc == affected_service:
+                breakdown["dependency_topology"] += 22.0
+                reasons.append(f"Alerted target service ({svc})")
+            elif svc in cmdb_impact["downstream_services"] or any(
+                edge == (affected_service, svc) for edge in observed_edges
+            ):
+                breakdown["dependency_topology"] += 18.0
+                reasons.append(f"Observed/CMDB downstream dependency of {affected_service}")
 
         # 2. Temporal precedence
-        if svc == global_earliest_svc:
+        if use_deps and svc == global_earliest_svc:
             breakdown["temporal_precedence"] = 14.0
             ts_fmt = earliest_anomaly_ts[svc].strftime("%H:%M:%S")
             reasons.append(f"Earliest anomalous span timestamp ({ts_fmt} UTC)")
 
-        # 3. Trace self-time latency contribution
+        # 3. Trace self-time latency contribution (vs raw inclusive duration in telemetry_only)
         if p95_ms >= 350.0:
-            self_ratio = (p95_self_ms / p95_ms) if p95_ms > 0 else 1.0
-            lat_pts = min(28.0, (p95_self_ms / 1000.0) * 24.0 + self_ratio * 8.0)
+            if use_trace_attr:
+                self_ratio = (p95_self_ms / p95_ms) if p95_ms > 0 else 1.0
+                lat_pts = min(28.0, (p95_self_ms / 1000.0) * 24.0 + self_ratio * 8.0)
+                reasons.append(
+                    f"High trace self-time p95 ({round(p95_self_ms, 1)} ms / {round(p95_ms, 1)} ms)"
+                )
+            else:
+                lat_pts = min(28.0, (p95_ms / 1000.0) * 24.0)
+                reasons.append(f"Elevated inclusive latency p95 ({round(p95_ms, 1)} ms)")
             breakdown["self_time_latency"] = round(lat_pts, 1)
             observed_facts.append(
                 f"{svc} recorded p95 latency of {round(p95_ms, 1)} ms "
                 f"(self-time p95 {round(p95_self_ms, 1)} ms across {len(svc_spans)} spans)."
             )
-            reasons.append(
-                f"High trace self-time p95 ({round(p95_self_ms, 1)} ms of {round(p95_ms, 1)} ms)"
-            )
 
         # 4. Leaf error origination & error propagation
         leaf_errs = leaf_error_count.get(svc, 0)
         if err_rate >= 0.1 and svc_spans:
-            err_pts = min(30.0, err_rate * 40.0 + min(leaf_errs, 5) * 2.0)
+            if use_trace_attr:
+                # Downstream leaf errors weigh much higher than propagated HTTP error wrappers
+                err_pts = min(
+                    38.0,
+                    (err_rate * 22.0 + min(leaf_errs, 5) * 4.5)
+                    if leaf_errs > 0
+                    else err_rate * 12.0,
+                )
+            else:
+                err_pts = min(24.0, err_rate * 24.0)
             breakdown["error_origination"] = round(err_pts, 1)
             observed_facts.append(
                 f"{svc} experienced {errs}/{len(svc_spans)} error spans "
@@ -420,7 +446,7 @@ def analyze_incident_rca(
             )
 
         # 5. Database evidence
-        if svc in db_delay_spans:
+        if use_trace_attr and svc in db_delay_spans:
             avg_db_delay = sum(db_delay_spans[svc]) / len(db_delay_spans[svc])
             breakdown["database_evidence"] = 35.0
             cause_category = "database_degradation"
@@ -433,7 +459,7 @@ def analyze_incident_rca(
             )
 
         # 6. Recent ChangeRequest correlation (treated strictly as hypothesis)
-        svc_changes = changes_by_svc.get(svc, [])
+        svc_changes = changes_by_svc.get(svc, []) if use_full_events else []
         if svc_changes:
             breakdown["recent_change_correlation"] = 8.0
             chg_keys = ", ".join(c.change_key for c in svc_changes[:2])
@@ -444,7 +470,7 @@ def analyze_incident_rca(
             )
 
         # 7. Integration DLQ & Job signals
-        if bad_msgs_by_svc.get(svc, 0) >= 2:
+        if use_full_events and bad_msgs_by_svc.get(svc, 0) >= 2:
             breakdown["integration_job_signals"] = 20.0
             if cause_category == "service_degradation":
                 cause_category = "integration_delivery_failure"
@@ -452,14 +478,14 @@ def analyze_incident_rca(
                 f"{bad_msgs_by_svc[svc]} integration messages for {svc} reached FAILED/DLQ."
             )
             reasons.append(f"Integration DLQ/FAILED accumulation ({bad_msgs_by_svc[svc]} messages)")
-        elif svc == "job-scheduler" and bad_job_count > 0:
+        elif use_full_events and svc == "job-scheduler" and bad_job_count > 0:
             breakdown["integration_job_signals"] = 18.0
             cause_category = "scheduled_job_failure"
             reasons.append(f"{bad_job_count} abnormal scheduled job executions observed")
 
         # 8. Historical recurrence / linked problem context
-        hist_cnt = prior_inc_counts.get(svc, 0)
-        if hist_cnt > 0 or problems_by_svc.get(svc):
+        hist_cnt = prior_inc_counts.get(svc, 0) if use_full_events else 0
+        if use_full_events and (hist_cnt > 0 or problems_by_svc.get(svc)):
             breakdown["historical_recurrence"] = min(6.0, hist_cnt * 2.0)
             if problems_by_svc.get(svc):
                 reasons.append(
@@ -467,7 +493,8 @@ def analyze_incident_rca(
                 )
 
         total_score = sum(breakdown.values())
-        if total_score >= 22.0:
+        score_floor = 10.0 if not use_deps else 22.0
+        if total_score >= score_floor:
             candidates.append(
                 {
                     "rank": 0,
@@ -524,14 +551,21 @@ def analyze_incident_rca(
                 "lock/slow-query contention or worker thread exhaustion."
             )
 
-    # Combine observed degraded processes with CMDB process links when transactions absent
-    effective_processes = [o["process_code"] for o in observed_impact_list]
-    for p_code in cmdb_impact["affected_processes"]:
-        if p_code not in effective_processes:
-            effective_processes.append(p_code)
+    # Combine observed degraded processes with CMDB process links when enabled
+    if not use_full_events:
+        observed_impact_list = []
+        affected_tx_keys = []
+    effective_processes = (
+        [o["process_code"] for o in observed_impact_list] if use_full_events else []
+    )
+    if use_deps:
+        for p_code in cmdb_impact["affected_processes"]:
+            if p_code not in effective_processes:
+                effective_processes.append(p_code)
 
     return {
         "analyzed_at": now.isoformat(),
+        "ablation_mode": ablation_mode,
         "window_minutes": window_minutes,
         "score_methodology": (
             "Explainable deterministic multi-signal weighted score (non-probabilistic)"
