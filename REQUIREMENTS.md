@@ -25,12 +25,11 @@ Status legend: `[x]` Implemented & verified locally · `[~]` Implemented & parti
 ## Part V–VII: Analytical Engine, Benchmarks, PulseQL & RBAC
 - [x] Multi-signal anomaly detector (EWMA, rolling median/stddev, p95/error/traffic/job/integration/process signals, single-outlier noise suppression)
 - [x] Explainable multi-signal RCA (temporal precedence, trace self-time attribution, observed+CMDB edges, DB delay evidence, `ChangeRequest` correlation hypotheses, observed vs CMDB blast radius)
-- [x] Reproducible multi-scenario Benchmark Suite comparing static baseline vs statistical EWMA vs combined RCA (Precision, Recall, F1, FPR, Top-1, Top-3, MRR, Compound accuracy, JSON + Markdown reports)
-- [x] Scrypt password hashing + revocable bearer sessions (`POST /api/v1/auth/bootstrap`, `login`, `logout`, `users`) enforcing all 11 enterprise roles authoritatively in FastAPI
-- [x] Typed PulseQL v1.0 DSL compiler (max depth 5, max 20 predicates, 500 row cap, closed allowlist, bound SQLAlchemy parameters, tenant isolation, immutable audit log, 31 compiler/security/AI tests)
-- [x] Evidence-first AI assistant with Facts/Findings/Hypotheses separation, automatic abstention on empty evidence, human-approved `AIActionProposal` gate, and honest `deterministic_rule_mapper` fallback
-- [~] External LLM provider integration (`AI_PROVIDER`/`AI_API_KEY` server-side adapter implemented; runtime verification deferred until external provider API key supplied)
+- [x] Benchmark v2 (`101` runs across `dev` / `calibration` / `held_out_test` splits, 4 detection strategies, 4 progressive RCA ablation tiers, & SQLite WAL vs in-memory performance disclosure)
+- [x] Security hardening (`SECURITY_REVIEW.md`): locked admin bootstrap, login rate limiting, password/session rotation, cross-tenant `403` isolation, SHA-256 hash-chained audit verification (`GET /audit/verify`), 11-role x 12-category test matrix
+- [x] PulseQL v1.0 typed DSL compiler (strong SQLite/PostgreSQL type validation, depth `<= 5`, closed allowlists, immutable audit log, AI evaluation suite across 10 curated questions, mocked OpenAI timeout/429/401/cost harness)
+- [~] External LLM provider integration (`AI_PROVIDER`/`AI_API_KEY` server-side adapter verified under mocked transport tests; live external key smoke test skipped when `AI_LIVE_TEST_KEY` unset)
 
 ## Part VIII–XI: Interoperability, Portability & Tests
-- [x] OTLP/HTTP JSON ingestion (`POST /api/v1/telemetry/otlp/v1/traces`) + `resource_attributes` `service.name` normalization + standalone `scripts/external_otel_producer.py` verified via generic detector/RCA
-- [~] Official multi-container Docker OpenTelemetry Demo & PostgreSQL live verification (`test_postgres_integration.py` + `docs/interoperability.md` prepared; skipped locally because Docker & PostgreSQL are not installed on host)
+- [x] Conformant OTLP/HTTP `application/x-protobuf` and `application/json` ingestion across **Traces, Metrics, and Logs** (`POST /api/v1/telemetry/otlp/v1/{traces,metrics,logs}`) with payload size bounds (`413`), media validation (`415`), optional ingest token auth, and standalone official `opentelemetry-sdk` verification (`scripts/independent_otel_app.py`)
+- [~] PostgreSQL 16 & Docker Compose deployment profiles (`infra/docker/docker-compose.yml`, `nginx.conf`, `.github/workflows/ci.yml`, and `test_postgres_integration.py` authored and dialect-compiled locally; runtime PostgreSQL/container execution deferred to CI runner or Docker host because Docker and PostgreSQL are not installed locally)

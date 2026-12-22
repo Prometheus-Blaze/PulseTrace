@@ -42,6 +42,7 @@ export function AnalyticsPage() {
   const [severity, setSeverity] = useState("");
   const [viewMode, setViewMode] = useState<"executive" | "engineering">("executive");
   const [benchmarkSeed, setBenchmarkSeed] = useState(42);
+  const [benchmarkSuite, setBenchmarkSuite] = useState<"v1" | "v2">("v2");
   const [error, setError] = useState<string | null>(null);
 
   const summaryQuery = useQuery({
@@ -61,7 +62,7 @@ export function AnalyticsPage() {
   });
 
   const runBenchMut = useMutation({
-    mutationFn: () => api.runBenchmark(benchmarkSeed, true),
+    mutationFn: () => api.runBenchmark(benchmarkSeed, true, benchmarkSuite),
     onSuccess: () => {
       setError(null);
       qc.invalidateQueries({ queryKey: ["benchmarks"] });
@@ -285,9 +286,19 @@ export function AnalyticsPage() {
 
       <Panel
         title="Scientific Scenario Benchmark Suite"
-        subtitle="Reproducible isolated evaluation across normal controls, single faults, and multi-fault compound scenarios"
+        subtitle="Reproducible isolated evaluation across normal controls, single faults, compound scenarios, & ablation tiers"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={benchmarkSuite}
+              onChange={(e) => setBenchmarkSuite(e.target.value as "v1" | "v2")}
+              className="rounded border px-2 py-1 font-mono text-sm"
+              style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}
+              aria-label="Benchmark Suite Version"
+            >
+              <option value="v2">Benchmark v2 (101 cases + Ablation)</option>
+              <option value="v1">Benchmark v1 (16 quick cases)</option>
+            </select>
             <input
               type="number"
               value={benchmarkSeed}
@@ -309,49 +320,151 @@ export function AnalyticsPage() {
       >
         {latestBench ? (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-sm">
-              <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
-                <div style={{ color: "var(--pt-text-muted)" }}>Run / Seed</div>
-                <div className="mt-1 font-mono font-bold">{latestBench.benchmark_key}</div>
-                <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
-                  Seed {latestBench.seed} · {formatTime(latestBench.created_at)}
+            {latestBench.summary.suite_version === "v2" ? (
+              <div className="space-y-4 text-sm">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div style={{ color: "var(--pt-text-muted)" }}>Run / Total Cases</div>
+                    <div className="mt-1 font-mono font-bold">{latestBench.benchmark_key}</div>
+                    <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                      {String(latestBench.summary.cases_evaluated)} cases ·{" "}
+                      {String((latestBench.summary.operational_performance as any)?.wall_time_seconds ?? "—")}s wall
+                    </div>
+                  </div>
+                  <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div style={{ color: "var(--pt-text-muted)" }}>Held-Out Generalization Recall / FPR</div>
+                    <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
+                      {String((latestBench.summary.splits as any)?.held_out_test?.recall ?? "—")} /{" "}
+                      {String((latestBench.summary.splits as any)?.held_out_test?.fpr ?? "—")}
+                    </div>
+                    <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                      Top-1 RCA: {String((latestBench.summary.splits as any)?.held_out_test?.top_1_accuracy ?? "—")}
+                    </div>
+                  </div>
+                  <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div style={{ color: "var(--pt-text-muted)" }}>Combined Multi-Signal F1</div>
+                    <div className="mt-1 font-mono text-lg font-bold">
+                      {String((latestBench.summary.detection_strategies as any)?.combined_multisignal?.f1_score ?? "—")}
+                    </div>
+                    <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                      Static F1: {String((latestBench.summary.detection_strategies as any)?.static_threshold?.f1_score ?? "—")} (FPR{" "}
+                      {String((latestBench.summary.detection_strategies as any)?.static_threshold?.false_positive_rate ?? "—")})
+                    </div>
+                  </div>
+                  <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div style={{ color: "var(--pt-text-muted)" }}>SQLite WAL / Mem Microbench</div>
+                    <div className="mt-1 font-mono font-bold">
+                      {String((latestBench.summary.operational_performance as any)?.file_wal_sqlite_ingest_spans_per_sec ?? "—")} sp/s
+                    </div>
+                    <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                      Detector: {String((latestBench.summary.operational_performance as any)?.detector_latency_ms_mean ?? "—")} ms avg
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="overflow-x-auto rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div className="mb-2 font-semibold">Detection Strategy Comparison (101 Runs)</div>
+                    <table className="w-full text-left font-mono text-xs">
+                      <thead>
+                        <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
+                          <th className="py-1.5 pr-2">Strategy</th>
+                          <th className="py-1.5 pr-2">Precision</th>
+                          <th className="py-1.5 pr-2">Recall</th>
+                          <th className="py-1.5 pr-2">F1</th>
+                          <th className="py-1.5">FPR</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries((latestBench.summary.detection_strategies as Record<string, any>) ?? {}).map(
+                          ([name, st]) => (
+                            <tr key={name} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
+                              <td className="py-1.5 pr-2 font-semibold">{name}</td>
+                              <td className="py-1.5 pr-2">{st.precision}</td>
+                              <td className="py-1.5 pr-2">{st.recall}</td>
+                              <td className="py-1.5 pr-2">{st.f1_score}</td>
+                              <td className="py-1.5">{st.false_positive_rate}</td>
+                            </tr>
+                          )
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="overflow-x-auto rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                    <div className="mb-2 font-semibold">Progressive RCA Ablation (`held_out_test`)</div>
+                    <table className="w-full text-left font-mono text-xs">
+                      <thead>
+                        <tr className="border-b" style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}>
+                          <th className="py-1.5 pr-2">Tier</th>
+                          <th className="py-1.5 pr-2">Top-1</th>
+                          <th className="py-1.5 pr-2">Top-3</th>
+                          <th className="py-1.5 pr-2">MRR</th>
+                          <th className="py-1.5">Process Attr</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries((latestBench.summary.rca_ablation as Record<string, any>) ?? {}).map(
+                          ([tier, ab]) => (
+                            <tr key={tier} className="border-b last:border-b-0" style={{ borderColor: "var(--pt-border)" }}>
+                              <td className="py-1.5 pr-2 font-semibold">{tier}</td>
+                              <td className="py-1.5 pr-2">{ab.top_1_accuracy}</td>
+                              <td className="py-1.5 pr-2">{ab.top_3_accuracy}</td>
+                              <td className="py-1.5 pr-2">{ab.mrr}</td>
+                              <td className="py-1.5">{ab.process_attribution_accuracy}</td>
+                            </tr>
+                          )
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-              <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
-                <div style={{ color: "var(--pt-text-muted)" }}>Detection F1 (EWMA)</div>
-                <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
-                  {String((latestBench.summary.detection as any)?.statistical_ewma?.f1_score ?? "—")}
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-sm">
+                <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                  <div style={{ color: "var(--pt-text-muted)" }}>Run / Seed</div>
+                  <div className="mt-1 font-mono font-bold">{latestBench.benchmark_key}</div>
+                  <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                    Seed {latestBench.seed} · {formatTime(latestBench.created_at)}
+                  </div>
                 </div>
-                <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
-                  Static F1: {String((latestBench.summary.detection as any)?.static_threshold_baseline?.f1_score ?? "—")}
+                <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                  <div style={{ color: "var(--pt-text-muted)" }}>Detection F1 (EWMA)</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
+                    {String((latestBench.summary.detection as any)?.statistical_ewma?.f1_score ?? "—")}
+                  </div>
+                  <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                    Static F1: {String((latestBench.summary.detection as any)?.static_threshold_baseline?.f1_score ?? "—")}
+                  </div>
+                </div>
+                <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                  <div style={{ color: "var(--pt-text-muted)" }}>Top-1 / Top-3 RCA</div>
+                  <div className="mt-1 font-mono text-lg font-bold">
+                    {String((latestBench.summary.root_cause_ranking as any)?.top_1_accuracy ?? "—")} /{" "}
+                    {String((latestBench.summary.root_cause_ranking as any)?.top_3_accuracy ?? "—")}
+                  </div>
+                  <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
+                    MRR {String((latestBench.summary.root_cause_ranking as any)?.mean_reciprocal_rank ?? "—")}
+                  </div>
+                </div>
+                <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                  <div style={{ color: "var(--pt-text-muted)" }}>Compound Top-1 / Top-3</div>
+                  <div className="mt-1 font-mono text-lg font-bold">
+                    {String((latestBench.summary.root_cause_ranking as any)?.compound_top_1_accuracy ?? "—")} /{" "}
+                    {String((latestBench.summary.root_cause_ranking as any)?.compound_top_3_accuracy ?? "—")}
+                  </div>
+                </div>
+                <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
+                  <div style={{ color: "var(--pt-text-muted)" }}>Impact Recall &amp; Recovery</div>
+                  <div className="mt-1 font-mono text-lg font-bold">
+                    {String((latestBench.summary.business_impact as any)?.affected_process_recall ?? "—")} ·{" "}
+                    {String((latestBench.summary.recovery_validation as any)?.checks_passed ?? 0)}/
+                    {String((latestBench.summary.recovery_validation as any)?.checks_total ?? 0)}
+                  </div>
                 </div>
               </div>
-              <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
-                <div style={{ color: "var(--pt-text-muted)" }}>Top-1 / Top-3 RCA</div>
-                <div className="mt-1 font-mono text-lg font-bold">
-                  {String((latestBench.summary.root_cause_ranking as any)?.top_1_accuracy ?? "—")} /{" "}
-                  {String((latestBench.summary.root_cause_ranking as any)?.top_3_accuracy ?? "—")}
-                </div>
-                <div className="text-xs font-mono" style={{ color: "var(--pt-text-muted)" }}>
-                  MRR {String((latestBench.summary.root_cause_ranking as any)?.mean_reciprocal_rank ?? "—")}
-                </div>
-              </div>
-              <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
-                <div style={{ color: "var(--pt-text-muted)" }}>Compound Top-1 / Top-3</div>
-                <div className="mt-1 font-mono text-lg font-bold">
-                  {String((latestBench.summary.root_cause_ranking as any)?.compound_top_1_accuracy ?? "—")} /{" "}
-                  {String((latestBench.summary.root_cause_ranking as any)?.compound_top_3_accuracy ?? "—")}
-                </div>
-              </div>
-              <div className="rounded border p-3" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
-                <div style={{ color: "var(--pt-text-muted)" }}>Impact Recall &amp; Recovery</div>
-                <div className="mt-1 font-mono text-lg font-bold">
-                  {String((latestBench.summary.business_impact as any)?.affected_process_recall ?? "—")} ·{" "}
-                  {String((latestBench.summary.recovery_validation as any)?.checks_passed ?? 0)}/
-                  {String((latestBench.summary.recovery_validation as any)?.checks_total ?? 0)}
-                </div>
-              </div>
-            </div>
+            )}
 
             <pre className="max-h-72 overflow-auto rounded border p-3 font-mono text-xs" style={{ backgroundColor: "var(--pt-bg)", borderColor: "var(--pt-border)" }}>
               {latestBench.report_markdown}

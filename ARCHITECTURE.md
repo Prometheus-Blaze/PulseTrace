@@ -139,7 +139,9 @@ If stock is insufficient or payment is declined, `api_gateway` compensates (rele
 2. **Control Plane ↔ Telemetry Backends:** Accessed exclusively through `TelemetryStore` adapter (`backend/app/adapters/telemetry_store.py`). Raw queries are never exposed to the browser.
 3. **Control Plane ↔ Simulator:** Separate databases (`pulsetrace.db` vs `northstar_sim.db` locally; separate DB schemas/databases in Postgres). Fault injection disabled by default and guarded by environment flags.
 4. **Analytics / AI ↔ Ground Truth:** Strictly one-way write from Scenario Lab runner into `evaluation/`; zero runtime import or query path from `analytics/` or `ai/`.
-5. **External OpenTelemetry Sources (Phase 9):** Standard OTLP HTTP ingestion without requiring source-code modification in monitored apps.
+5. **External OpenTelemetry Sources (Phase 3):** Native OTLP/HTTP `application/x-protobuf` and `application/json` ingestion across **Traces, Metrics, and Logs** (`POST /api/v1/telemetry/otlp/v1/{traces,metrics,logs}`) with generic incident detection verified via standalone `opentelemetry-sdk` (`scripts/independent_otel_app.py`).
+6. **Multi-Tenant Security & Audit Integrity (Phase 3):** Tenant resolution (`backend/app/api/deps.py`) rejects cross-organization header spoofing (`HTTP 403`), locks initial admin bootstrap atomically, enforces login rate limiting (`HTTP 429`), supports password/session rotation, and signs audit records with a SHA-256 hash chain verified by `GET /api/v1/audit/verify`.
+7. **Benchmark v2 & CI/CD (Phase 3):** Stratified `101`-case generalization benchmark across `dev`/`calibration`/`held_out_test` splits (`evaluation/benchmark_v2.py`), 4 detection strategies, 4 progressive RCA ablation tiers (`analytics/rca.py`), Docker Compose deployment profiles (`infra/docker/docker-compose.yml`), and GitHub Actions CI + PostgreSQL 16 service workflow (`.github/workflows/ci.yml`). See `docs/diagrams.md`, `docs/deployment.md`, `docs/methodology.md`, and `SECURITY_REVIEW.md`.
 
 ## 5. Key Technical Risks & Mitigations
 

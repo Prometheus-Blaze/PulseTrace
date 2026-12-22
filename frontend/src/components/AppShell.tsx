@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="border-t border-slate-800 px-4 py-3 text-sm text-slate-300">
           <div className="font-semibold text-slate-100">Northstar Industrial Group</div>
-          <div className="mt-0.5 text-xs text-slate-400">Synthetic Sandbox · Phase 2</div>
+          <div className="mt-0.5 text-xs text-slate-400">Synthetic Sandbox · Phase 3</div>
         </div>
       </aside>
 
@@ -165,15 +165,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
             {user ? (
-              <div
-                className="flex items-center gap-2 rounded border px-3 py-1 text-sm"
+              <NavLink
+                to="/users"
+                className="flex items-center gap-2 rounded border px-3 py-1 text-sm hover:border-sky-500"
                 style={{ borderColor: "var(--pt-border)" }}
+                title="Manage session, password rotation & RBAC"
               >
                 <span className="font-mono font-semibold">{user.email_synthetic}</span>
                 <span className="rounded bg-sky-500/15 px-2 py-0.5 text-xs font-semibold text-sky-400">
                   {user.role}
                 </span>
-              </div>
+              </NavLink>
             ) : null}
 
             <button

@@ -176,8 +176,13 @@ export function SimulationLabPage() {
   const detectMut = useMutation({
     mutationFn: () => api.runDetection(1),
     onSuccess: (res) => {
-      if (res.incident_keys.length > 0) {
-        setExpIncidentKey(res.incident_keys[res.incident_keys.length - 1]);
+      const targetAlert = (res.alerts ?? []).find(
+        (a) => a.source_service === targetSvcHint && a.incident_key
+      );
+      if (targetAlert?.incident_key) {
+        setExpIncidentKey(targetAlert.incident_key);
+      } else {
+        setExpIncidentKey(null);
       }
       invalidateAll();
     },

@@ -43,7 +43,8 @@ export interface OrganizationSummary {
   phase_status: {
     current_milestone: string;
     implemented_modules: string[];
-    planned_modules: Record<string, string>;
+    planned_modules?: Record<string, string>;
+    external_dependencies_status?: Record<string, string>;
   };
 }
 
@@ -187,6 +188,7 @@ export interface SpanItem {
 
 export interface AuditEvent {
   id: number;
+  sequence_no: number;
   actor_type: string;
   actor_id: string;
   action: string;
@@ -194,7 +196,46 @@ export interface AuditEvent {
   resource_id: string;
   request_id: string | null;
   details_json: Record<string, unknown>;
+  prev_hash: string;
+  event_hash: string;
   occurred_at: string;
+}
+
+export interface AuditChainVerifyResponse {
+  verified: boolean;
+  total_events_in_chain: number;
+  organization_events: number;
+  chained_events: number;
+  legacy_unchained_events: number;
+  latest_sequence_no: number;
+  latest_hash: string | null;
+  broken_event_id: number | null;
+  broken_reason: string | null;
+  storage_notice: string;
+}
+
+export interface OtlpMetricSampleItem {
+  id: number;
+  service_name: string;
+  metric_name: string;
+  metric_type: string;
+  unit: string;
+  value: number;
+  sample_count: number | null;
+  attributes: Record<string, unknown>;
+  recorded_at: string;
+}
+
+export interface OtlpLogRecordItem {
+  id: number;
+  trace_id: string | null;
+  span_id: string | null;
+  service_name: string;
+  severity_text: string;
+  severity_number: number;
+  body: string;
+  attributes: Record<string, unknown>;
+  observed_at: string;
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
@@ -639,9 +680,20 @@ export const api = {
     ),
   topologyMetrics: (windowMinutes = 15) =>
     apiGet<TopologyMetricsResponse>(`/api/v1/telemetry/topology-metrics?window_minutes=${windowMinutes}`),
+  telemetryOtlpMetrics: (windowMinutes = 60, serviceName?: string) =>
+    apiGet<OtlpMetricSampleItem[]>(
+      `/api/v1/telemetry/otlp-metrics?window_minutes=${windowMinutes}${serviceName ? `&service_name=${encodeURIComponent(serviceName)}` : ""}`
+    ),
+  telemetryLogs: (windowMinutes = 60, serviceName?: string, traceId?: string) => {
+    const sp = new URLSearchParams({ window_minutes: String(windowMinutes) });
+    if (serviceName) sp.set("service_name", serviceName);
+    if (traceId) sp.set("trace_id", traceId);
+    return apiGet<OtlpLogRecordItem[]>(`/api/v1/telemetry/logs?${sp.toString()}`);
+  },
   integrationMessages: () => apiGet<IntegrationMessageItem[]>("/api/v1/integrations/messages?limit=100"),
   jobRuns: () => apiGet<JobRunItem[]>("/api/v1/jobs/runs?limit=100"),
   auditEvents: () => apiGet<AuditEvent[]>("/api/v1/audit/events?limit=100"),
+  auditVerify: () => apiGet<AuditChainVerifyResponse>("/api/v1/audit/verify"),
 
   simulationStatus: () =>
     apiGet<{ active_run: SimulationRunItem | null; history: SimulationRunItem[] }>("/api/v1/simulation/status"),
@@ -674,7 +726,11 @@ export const api = {
 
   alerts: () => apiGet<AlertItem[]>("/api/v1/incidents/alerts"),
   runDetection: (recentMinutes = 5) =>
-    apiPost<{ anomalies_detected: number; incident_keys: string[] }>(
+    apiPost<{
+      anomalies_detected: number;
+      alerts: Array<{ alert_key: string; source_service?: string; incident_key: string }>;
+      incident_keys: string[];
+    }>(
       `/api/v1/incidents/detect?recent_minutes=${recentMinutes}`
     ),
   incidents: (status?: string) =>
@@ -737,6 +793,17 @@ export const api = {
       payload
     ),
   authLogout: () => apiPost<{ logged_out: boolean }>("/api/v1/auth/logout"),
+  authChangePassword: (payload: { current_password: string; new_password: string }) =>
+    apiPost<{
+      access_token: string;
+      expires_at: string;
+      revoked_prior_sessions: number;
+      user: AuthUserProfile;
+    }>("/api/v1/auth/change-password", payload),
+  authRotateSession: () =>
+    apiPost<{ access_token: string; expires_at: string; user: AuthUserProfile }>(
+      "/api/v1/auth/rotate-session"
+    ),
   authMe: () => apiGet<AuthUserProfile>("/api/v1/auth/me"),
   authUsers: () => apiGet<AuthUserProfile[]>("/api/v1/auth/users"),
   authCreateUser: (payload: {
@@ -775,8 +842,8 @@ export const api = {
       injected_faults: Array<Record<string, unknown>>;
     }>(`/api/v1/scenarios/${encodeURIComponent(scenarioId)}/execute`, payload ?? {}),
   benchmarks: () => apiGet<Array<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>>("/api/v1/benchmarks"),
-  runBenchmark: (seed = 42, include_compound = true) =>
-    apiPost<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>("/api/v1/benchmarks/run", { seed, include_compound }),
+  runBenchmark: (seed = 42, include_compound = true, suite: "v1" | "v2" = "v1") =>
+    apiPost<{ benchmark_key: string; seed: number; status: string; summary: Record<string, unknown>; report_markdown: string; created_at: string }>("/api/v1/benchmarks/run", { suite, seed, include_compound }),
 
   // Problem, Change, Runbook, SLO Management
   problems: (status?: string) =>
