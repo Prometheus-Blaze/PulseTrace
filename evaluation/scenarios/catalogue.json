@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.0",
   "scenarios": [
     {
       "scenario_id": "SCN-INF-001",
@@ -419,15 +419,28 @@
       "description": "3-5% packet loss on distribution center MPLS circuit causes TCP retransmissions.",
       "category": "network_connectivity",
       "severity": "medium",
-      "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "warehouse-service"
       ],
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "latency",
+          "default_intensity": 550.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.25,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -624,8 +637,8 @@
       "description": "Synchronized TTL expiry sends full read amplification burst to backend database.",
       "category": "application_failures",
       "severity": "high",
-      "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "customer-portal",
         "inventory-service"
@@ -633,7 +646,20 @@
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "customer-portal",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 750.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "inventory-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 400.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -662,14 +688,21 @@
       "category": "application_failures",
       "severity": "critical",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "customer-portal"
       ],
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "customer-portal",
+          "fault_type": "request_timeout",
+          "default_intensity": 2400.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -698,7 +731,7 @@
       "category": "application_failures",
       "severity": "medium",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "order-service",
         "warehouse-service"
@@ -706,7 +739,14 @@
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.55,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -908,14 +948,21 @@
       "category": "database_degradation",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "finance-service"
       ],
       "applicable_processes": [
         "RECORD_TO_REPORT"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "finance-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 850.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -944,7 +991,7 @@
       "category": "database_degradation",
       "severity": "medium",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "analytics-service",
         "inventory-service"
@@ -953,7 +1000,14 @@
         "ORDER_TO_CASH",
         "PLAN_TO_PRODUCE"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "inventory-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 550.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -982,7 +1036,7 @@
       "category": "database_degradation",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "procurement-service",
         "finance-service"
@@ -990,7 +1044,14 @@
       "applicable_processes": [
         "PROCURE_TO_PAY"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "procurement-service",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 850.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1134,7 +1195,7 @@
       "category": "messaging_integrations",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "integration-gateway",
         "procurement-service"
@@ -1142,7 +1203,14 @@
       "applicable_processes": [
         "PROCURE_TO_PAY"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "integration-gateway",
+          "fault_type": "integration_delivery_failure",
+          "default_intensity": 1.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1207,7 +1275,7 @@
       "category": "messaging_integrations",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "integration-gateway"
       ],
@@ -1215,7 +1283,14 @@
         "ORDER_TO_CASH",
         "RECORD_TO_REPORT"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "integration-gateway",
+          "fault_type": "service_unavailable",
+          "default_intensity": 503.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1299,8 +1374,8 @@
       "description": "Null division / malformed currency row aborts nightly warehouse transformation DAG.",
       "category": "data_engineering",
       "severity": "high",
-      "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "analytics-service",
         "finance-service"
@@ -1308,7 +1383,20 @@
       "applicable_processes": [
         "RECORD_TO_REPORT"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "analytics-service",
+          "fault_type": "http_5xx",
+          "default_intensity": 500.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "finance-service",
+          "fault_type": "db_operation_delay",
+          "default_intensity": 500.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1564,7 +1652,7 @@
       "category": "scheduled_jobs",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "job-scheduler",
         "finance-service"
@@ -1572,7 +1660,14 @@
       "applicable_processes": [
         "RECORD_TO_REPORT"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "job-scheduler",
+          "fault_type": "request_timeout",
+          "default_intensity": 2600.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1601,7 +1696,7 @@
       "category": "scheduled_jobs",
       "severity": "medium",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "job-scheduler",
         "inventory-service"
@@ -1609,7 +1704,14 @@
       "applicable_processes": [
         "PLAN_TO_PRODUCE"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "job-scheduler",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 900.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -1861,14 +1963,21 @@
       "category": "deployment_configuration",
       "severity": "critical",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "finance-service"
       ],
       "applicable_processes": [
         "RECORD_TO_REPORT"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "finance-service",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 1200.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -2464,8 +2573,8 @@
       "description": "Parcel carrier tracking webhook throttles Northstar shipment label creation requests.",
       "category": "third_party_dependencies",
       "severity": "medium",
-      "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "warehouse-service",
         "integration-gateway"
@@ -2473,7 +2582,20 @@
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "warehouse_delay",
+          "default_intensity": 650.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "warehouse-service",
+          "fault_type": "http_error_rate",
+          "default_intensity": 0.4,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -2502,7 +2624,7 @@
       "category": "third_party_dependencies",
       "severity": "high",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "procurement-service",
         "integration-gateway"
@@ -2510,7 +2632,14 @@
       "applicable_processes": [
         "PROCURE_TO_PAY"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "integration-gateway",
+          "fault_type": "service_unavailable",
+          "default_intensity": 503.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -2539,7 +2668,7 @@
       "category": "third_party_dependencies",
       "severity": "medium",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "finance-service",
         "order-service"
@@ -2547,7 +2676,14 @@
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "finance-service",
+          "fault_type": "latency",
+          "default_intensity": 900.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -2576,14 +2712,21 @@
       "category": "third_party_dependencies",
       "severity": "low",
       "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "notification-service"
       ],
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "notification-service",
+          "fault_type": "http_5xx",
+          "default_intensity": 503.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"
@@ -2668,8 +2811,8 @@
       "description": "Sudden 8x concurrent checkout burst exhausts auto-scaling headroom.",
       "category": "end_user_experience",
       "severity": "critical",
-      "compound": false,
-      "execution_status": "DOCUMENTED_ONLY",
+      "compound": true,
+      "execution_status": "EXECUTABLE",
       "affected_services": [
         "api-gateway",
         "customer-portal",
@@ -2678,7 +2821,20 @@
       "applicable_processes": [
         "ORDER_TO_CASH"
       ],
-      "supported_fault_mechanisms": [],
+      "supported_fault_mechanisms": [
+        {
+          "target_service": "api-gateway",
+          "fault_type": "pool_exhaustion",
+          "default_intensity": 700.0,
+          "ttl_seconds": 150
+        },
+        {
+          "target_service": "order-service",
+          "fault_type": "latency",
+          "default_intensity": 500.0,
+          "ttl_seconds": 150
+        }
+      ],
       "parameters": [],
       "prerequisites": [
         "Production/Kubernetes kernel or external cloud harness required (not simulated in SQLite/local-sandbox)"

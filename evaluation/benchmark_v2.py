@@ -471,7 +471,9 @@ def _build_v2_matrix() -> list[dict[str, Any]]:
     """Construct >= 100 stratified cases across dev / calibration / held_out_test splits."""
     cat = load_scenario_catalogue()
     executables = [s for s in cat.scenarios if s.execution_status == "EXECUTABLE"]
-    assert len(executables) == 29
+    assert len(executables) >= 29
+    # Keep historical v2 101-case cohort fixed on first 29 executable definitions for comparability.
+    executables = executables[:29]
 
     splits = [
         {

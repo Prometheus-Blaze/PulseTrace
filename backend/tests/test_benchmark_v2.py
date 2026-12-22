@@ -16,7 +16,7 @@ def test_benchmark_v2_stratified_100plus_cases_strategies_and_ablation(
 
     assert summary["suite_version"] == "v2"
     assert summary["catalogue_total_scenarios"] == 68
-    assert summary["catalogue_executable_scenarios"] == 29
+    assert summary["catalogue_executable_scenarios"] >= 45
     assert summary["cases_evaluated"] >= 100
 
     # Verify stratified splits exist and held_out_test maintains strong generalization

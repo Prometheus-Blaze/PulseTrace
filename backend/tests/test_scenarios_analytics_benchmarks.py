@@ -29,9 +29,9 @@ def test_scenario_catalogue_coverage_and_execution_guard(client: TestClient) -> 
     doc_scenarios = [s for s in cat.scenarios if s.execution_status == "DOCUMENTED_ONLY"]
     compound_scenarios = [s for s in cat.scenarios if s.compound]
 
-    assert len(exec_scenarios) >= 20
-    assert len(doc_scenarios) >= 30
-    assert len(compound_scenarios) >= 5
+    assert len(exec_scenarios) >= 45
+    assert len(doc_scenarios) >= 15
+    assert len(compound_scenarios) >= 8
     cats_present = {s.category for s in cat.scenarios}
     assert set(SCENARIO_CATEGORIES) == cats_present
 

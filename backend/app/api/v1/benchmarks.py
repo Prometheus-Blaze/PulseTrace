@@ -1,4 +1,4 @@
-"""Reproducible benchmark runner and report export endpoints (v1 & v2 suites)."""
+"""Reproducible benchmark runner and report export endpoints (v1, v2 & v3 suites)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,13 @@ from backend.app.core.rbac import get_current_user, require_permission
 from backend.app.db.models import AuditEvent, Organization, User
 from evaluation.benchmark import list_benchmark_runs, run_benchmark_suite
 from evaluation.benchmark_v2 import run_benchmark_v2_suite
+from evaluation.benchmark_v3 import run_benchmark_v3_suite
 
 router = APIRouter(prefix="/benchmarks", tags=["benchmarks"])
 
 
 class BenchmarkRunRequest(BaseModel):
-    suite: Literal["v1", "v2"] = "v1"
+    suite: Literal["v1", "v2", "v3"] = "v1"
     seed: int = Field(default=42, ge=1, le=999999)
     include_compound: bool = Field(default=True)
 
@@ -40,7 +41,9 @@ def execute_benchmark(
     org: Organization = Depends(get_default_org),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    if payload.suite == "v2":
+    if payload.suite == "v3":
+        res = run_benchmark_v3_suite(db, org.id, seed=payload.seed)
+    elif payload.suite == "v2":
         res = run_benchmark_v2_suite(db, org.id, seed=payload.seed)
     else:
         res = run_benchmark_suite(
