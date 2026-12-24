@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Github,
   Globe,
-  Instagram,
   Linkedin,
   Mail,
   Sparkles,
@@ -21,9 +20,7 @@ const CREATOR_LINKS = {
   repo: "https://github.com/Prometheus-Blaze/PulseTrace",
   vercel: "https://vercel.com/prometheus-blaze",
   liveApp: "https://pulsetrace-topaz.vercel.app",
-  // Drop your exact LinkedIn & Instagram profile URLs here once shared.
-  linkedin: "",
-  instagram: "",
+  linkedin: "https://www.linkedin.com/in/aditya-tomar-547-spa",
 };
 
 const TOUR_STORAGE_KEY = "pt-guide-checklist-v1";
@@ -728,71 +725,24 @@ export function GuidePage() {
                 <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
               </a>
 
-              {CREATOR_LINKS.linkedin ? (
-                <a
-                  href={CREATOR_LINKS.linkedin}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
-                  style={{ color: "var(--pt-text)" }}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Linkedin size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
-                    <div className="min-w-0">
-                      <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
-                        LinkedIn
-                      </div>
-                      <div className="truncate font-mono text-[12.5px]">Aditya Tomar</div>
-                    </div>
-                  </div>
-                  <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
-                </a>
-              ) : (
-                <div className="pt-subcard flex items-center gap-3 p-3.5 opacity-80">
-                  <Linkedin size={18} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
+              <a
+                href={CREATOR_LINKS.linkedin}
+                target="_blank"
+                rel="noreferrer"
+                className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
+                style={{ color: "var(--pt-text)" }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Linkedin size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
                       LinkedIn
                     </div>
-                    <div className="text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
-                      Link pending — share URL to wire
-                    </div>
+                    <div className="truncate font-mono text-[12.5px]">in/aditya-tomar-547-spa</div>
                   </div>
                 </div>
-              )}
-
-              {CREATOR_LINKS.instagram ? (
-                <a
-                  href={CREATOR_LINKS.instagram}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
-                  style={{ color: "var(--pt-text)" }}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Instagram size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
-                    <div className="min-w-0">
-                      <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
-                        Instagram
-                      </div>
-                      <div className="truncate font-mono text-[12.5px]">Instagram</div>
-                    </div>
-                  </div>
-                  <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
-                </a>
-              ) : (
-                <div className="pt-subcard flex items-center gap-3 p-3.5 opacity-80">
-                  <Instagram size={18} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
-                      Instagram
-                    </div>
-                    <div className="text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
-                      Link pending — share URL to wire
-                    </div>
-                  </div>
-                </div>
-              )}
+                <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
+              </a>
 
               <a
                 href={CREATOR_LINKS.repo}
