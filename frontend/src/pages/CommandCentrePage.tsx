@@ -13,8 +13,11 @@ import {
   formatTime,
 } from "../components/ui";
 import { api, type AuditEvent, type ProcessTransaction, type ServiceMetricSummary } from "../lib/api";
+import { useAuth } from "../lib/auth";
 
 export function CommandCentrePage() {
+  const { hasPermission } = useAuth();
+  const canReadAudit = hasPermission("audit:read");
   const healthQuery = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 10000 });
   const orgQuery = useQuery({ queryKey: ["org"], queryFn: api.organization, refetchInterval: 10000 });
   const metricsQuery = useQuery({
@@ -54,7 +57,12 @@ export function CommandCentrePage() {
     queryFn: () => api.changes(),
     refetchInterval: 10000,
   });
-  const auditQuery = useQuery({ queryKey: ["cc-audit"], queryFn: api.auditEvents, refetchInterval: 10000 });
+  const auditQuery = useQuery({
+    queryKey: ["cc-audit"],
+    queryFn: api.auditEvents,
+    refetchInterval: 10000,
+    enabled: canReadAudit,
+  });
 
   const error = healthQuery.error || orgQuery.error;
   const metrics = metricsQuery.data;
@@ -588,7 +596,11 @@ export function CommandCentrePage() {
           columns={auditCols}
           rowKey={(ev) => String(ev.id)}
           pageSize={10}
-          emptyTitle="No operational audit events yet"
+          emptyTitle={
+            canReadAudit
+              ? "No operational audit events yet"
+              : "Restricted in Read-Only Guest mode (requires audit:read)"
+          }
           ariaLabel="Recent Operational Activity"
         />
       </Panel>
