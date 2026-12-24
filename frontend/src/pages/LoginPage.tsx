@@ -1,6 +1,6 @@
 import { KeyRound, Network, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { ErrorBanner } from "../components/ui";
+import { ErrorBanner, PasswordInput } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
@@ -78,7 +78,7 @@ export function LoginPage() {
 
           {error ? (
             <div className="mb-4">
-              <ErrorBanner message={error} />
+              <ErrorBanner title="Sign-in failed:" message={error} />
             </div>
           ) : null}
 
@@ -99,14 +99,13 @@ export function LoginPage() {
               <span className="pt-label">
                 Password {bootstrapRequired ? "(New Admin Password, min 10 chars)" : ""}
               </span>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={bootstrapRequired ? 10 : 1}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter synthetic password..."
-                className="pt-input"
+                autoComplete={bootstrapRequired ? "new-password" : "current-password"}
               />
             </label>
 

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { useToast } from "../components/Toast";
-import { ErrorBanner, PageHeader, Panel, StatusBadge } from "../components/ui";
+import { ErrorBanner, PageHeader, Panel, PasswordInput, StatusBadge } from "../components/ui";
 import { api, type AuthUserProfile } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
@@ -201,24 +201,22 @@ export function UsersPage() {
           }}
           className="grid gap-3 md:grid-cols-3"
         >
-          <input
-            type="password"
+          <PasswordInput
             required
             value={curPw}
             onChange={(e) => setCurPw(e.target.value)}
             placeholder="Current password"
             aria-label="Current password"
-            className="pt-input"
+            autoComplete="current-password"
           />
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={10}
             value={newPw}
             onChange={(e) => setNewPw(e.target.value)}
             placeholder="New password (min 10 chars)"
             aria-label="New password"
-            className="pt-input"
+            autoComplete="new-password"
           />
           <button
             type="submit"
@@ -301,13 +299,12 @@ export function UsersPage() {
                 </div>
                 <label className="block space-y-1">
                   <span className="pt-label">Password (min 10 chars)</span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
                     minLength={10}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pt-input"
+                    autoComplete="new-password"
                   />
                 </label>
                 <button type="submit" disabled={upsertMut.isPending} className="pt-btn pt-btn-primary w-full">

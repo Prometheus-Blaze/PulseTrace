@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 
 /**
  * Clean flat semantic status badge matching the preferred 2b0716f visual style.
@@ -198,7 +199,13 @@ export function KpiCard({
   );
 }
 
-export function ErrorBanner({ message }: { message: string }) {
+export function ErrorBanner({
+  message,
+  title = "Backend unavailable or returned an error:",
+}: {
+  message: string;
+  title?: string;
+}) {
   return (
     <div
       role="alert"
@@ -209,7 +216,34 @@ export function ErrorBanner({ message }: { message: string }) {
         color: "var(--pt-err)",
       }}
     >
-      <strong>Backend unavailable or returned an error:</strong> {message}
+      <strong>{title}</strong> {message}
+    </div>
+  );
+}
+
+export function PasswordInput({
+  className = "",
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative w-full">
+      <input
+        {...props}
+        type={visible ? "text" : "password"}
+        className={`pt-input pr-10 ${className}`.trim()}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((prev) => !prev)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        title={visible ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex w-9 cursor-pointer items-center justify-center rounded-r transition-colors focus:outline-none focus-visible:ring-2"
+        style={{ color: "var(--pt-text-muted)" }}
+      >
+        {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+      </button>
     </div>
   );
 }
