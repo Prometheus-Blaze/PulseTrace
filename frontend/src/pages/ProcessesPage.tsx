@@ -92,7 +92,7 @@ export function ProcessesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Business Process Explorer"
-        subtitle="Trace end-to-end synthetic transactions across participating services by order, invoice, payment, shipment, PO, or trace ID."
+        subtitle="Follow any fake company order, invoice, payment, or shipment from start to finish and see which step took longest."
       />
 
       {procsQuery.error ? <ErrorBanner message={(procsQuery.error as Error).message} /> : null}

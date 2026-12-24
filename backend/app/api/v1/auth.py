@@ -322,6 +322,75 @@ def login(
     }
 
 
+@router.post("/guest-demo")
+def guest_demo_login(
+    response: Response,
+    org: Organization = Depends(get_default_org),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Issue a strictly read-only Executive Read-Only User session for public demo tours."""
+    settings = get_settings()
+    if settings.pulsetrace_env == "production" and not settings.serverless_demo_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Guest demo sign-in is disabled outside sandbox/demo deployments.",
+        )
+    limited, retry_s = get_rate_limiter().hit(
+        f"guest-demo:{org.id}",
+        limit=60,
+        window_seconds=60,
+    )
+    if limited:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many guest demo sign-ins right now; retry in a moment.",
+            headers={"Retry-After": str(retry_s)},
+        )
+
+    guest_email = "guest@northstar.example"
+    guest = db.scalar(
+        select(User).where(
+            User.organization_id == org.id,
+            User.email_synthetic == guest_email,
+        )
+    )
+    if guest is None:
+        # Random unguessable secret: nobody can log in with a weak shared password.
+        guest = User(
+            organization_id=org.id,
+            email_synthetic=guest_email,
+            display_name="Guest Viewer (Read-Only)",
+            role="Executive Read-Only User",
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            must_rotate_password=False,
+            is_active=True,
+        )
+        db.add(guest)
+        db.flush()
+    else:
+        guest.role = "Executive Read-Only User"
+        guest.is_active = True
+
+    token, sess = create_user_session(db, guest)
+    _audit(
+        db,
+        org.id,
+        actor=guest.email_synthetic,
+        action="GUEST_DEMO_LOGIN",
+        resource_id=guest.email_synthetic,
+        details={"role": guest.role, "read_only": True},
+    )
+    db.commit()
+    csrf_token = _set_auth_cookies(response, token)
+    return {
+        "access_token": token,
+        "csrf_token": csrf_token,
+        "token_type": "bearer",
+        "expires_at": sess.expires_at.isoformat(),
+        "user": _serialize_user(guest),
+    }
+
+
 @router.post("/logout")
 def logout(
     request: Request,

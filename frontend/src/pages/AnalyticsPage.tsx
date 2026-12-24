@@ -172,7 +172,7 @@ export function AnalyticsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Enterprise Analytics, SLOs & Benchmarks"
-        subtitle="Measured MTTD/MTTA/MTTR, error budgets, change failure rates, process completion, and benchmark suites."
+        subtitle="The report card: how fast bugs get caught and fixed, whether uptime goals are met, and accuracy scores from our benchmark suite."
         actions={
           <>
             <div className="flex overflow-hidden rounded border" style={{ borderColor: "var(--pt-border)" }}>
@@ -264,7 +264,7 @@ export function AnalyticsPage() {
 
       <Panel
         title="Technical SLOs & Contractual SLAs"
-        subtitle="Explicit live error budget calculations over rolling evaluation windows"
+        subtitle="Clear uptime targets and how much room for error is left in each window"
       >
         <DataTable
           data={sloSummary.objectives ?? []}
@@ -318,7 +318,7 @@ export function AnalyticsPage() {
 
       <Panel
         title="Scientific Scenario Benchmark Suite"
-        subtitle="Reproducible isolated evaluation across normal controls, single faults, compound scenarios, and ablation tiers"
+        subtitle="Tests how accurately PulseTrace catches faults and picks the real root cause across healthy, noisy, and compound cases"
         actions={
           <>
             <select

@@ -849,6 +849,10 @@ export const api = {
       "/api/v1/auth/login",
       payload
     ),
+  authGuestDemo: () =>
+    apiPost<{ access_token: string; expires_at: string; user: AuthUserProfile }>(
+      "/api/v1/auth/guest-demo"
+    ),
   authLogout: () => apiPost<{ logged_out: boolean }>("/api/v1/auth/logout"),
   authChangePassword: (payload: { current_password: string; new_password: string }) =>
     apiPost<{

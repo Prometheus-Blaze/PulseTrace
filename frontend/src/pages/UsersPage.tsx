@@ -158,7 +158,7 @@ export function UsersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Enterprise Identity, Session Security & 11-Role RBAC"
-        subtitle="Rotate your own credentials/session token or manage synthetic enterprise operators across 11 RBAC roles."
+        subtitle="Change your password, refresh your login session, or manage accounts across 11 access levels (roles)."
       />
 
       {error ? <ErrorBanner message={error} /> : null}

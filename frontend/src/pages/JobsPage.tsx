@@ -77,7 +77,7 @@ export function JobsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Scheduled Jobs & Batch History"
-        subtitle="Execution telemetry from Job Scheduler (R2R close sweeps, outbox flush, and inventory reorder scans)."
+        subtitle="Background tasks and batch runs — like order reconciliation sweeps, cleanups, and scheduled checks."
       />
 
       <Panel title="Job Runs" subtitle={`${rows.length} recorded run(s)`}>

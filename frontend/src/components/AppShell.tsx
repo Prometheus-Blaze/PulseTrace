@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   Clock,
+  Compass,
   Cpu,
   FlaskConical,
   GitPullRequest,
@@ -38,7 +39,11 @@ interface NavItem {
 
 const NAV_GROUPS: Array<{ heading: string; items: NavItem[] }> = [
   {
-    heading: "Operations",
+    heading: "Start Here",
+    items: [{ label: "Tour & Guide", to: "/guide", icon: Compass }],
+  },
+  {
+    heading: "Main Workspace",
     items: [
       { label: "Command Centre", to: "/", icon: LayoutDashboard },
       { label: "Simulation Lab", to: "/simulation-lab", icon: FlaskConical },
@@ -48,7 +53,7 @@ const NAV_GROUPS: Array<{ heading: string; items: NavItem[] }> = [
     ],
   },
   {
-    heading: "Incident & ITSM",
+    heading: "Fixing Things",
     items: [
       { label: "Incidents & Alerts", to: "/incidents", icon: ShieldAlert },
       { label: "Problem Records", to: "/problems", icon: Wrench },
@@ -57,14 +62,14 @@ const NAV_GROUPS: Array<{ heading: string; items: NavItem[] }> = [
     ],
   },
   {
-    heading: "Intelligence & Analytics",
+    heading: "Ask & Measure",
     items: [
       { label: "PulseQL AI", to: "/pulseql", icon: Cpu },
       { label: "Analytics & SLOs", to: "/analytics", icon: BarChart3 },
     ],
   },
   {
-    heading: "Platform & Governance",
+    heading: "Under the Hood",
     items: [
       { label: "Platform Health", to: "/platform-health", icon: HeartPulse },
       { label: "Jobs & Automation", to: "/jobs", icon: Clock },

@@ -434,7 +434,7 @@ export function ObservabilityPage() {
     <div className="space-y-5">
       <PageHeader
         title="Real-Time Observability Explorer"
-        subtitle="Unified OpenTelemetry spans, OTLP counters/histograms, trace-correlated logs, and streaming percentiles."
+        subtitle="Live call speeds, request counts, error rates, and step-by-step traces (like receipts showing how long each app took)."
         actions={
           <>
             <StatusBadge status={sseConnected ? "LIVE" : "OPERATIONAL"} />
@@ -565,7 +565,7 @@ export function ObservabilityPage() {
             />
           </Panel>
 
-          <Panel title="Recent Distributed Spans" subtitle="Full document flow — sortable and paginated">
+          <Panel title="Recent Distributed Spans" subtitle="Individual steps inside every request — click headers to sort or page through">
             <DataTable
               data={spansQuery.data ?? []}
               columns={spanCols}

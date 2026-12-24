@@ -11,6 +11,7 @@ import { AuditPage } from "./pages/AuditPage";
 import { ChangesPage } from "./pages/ChangesPage";
 import { CmdbPage } from "./pages/CmdbPage";
 import { CommandCentrePage } from "./pages/CommandCentrePage";
+import { GuidePage } from "./pages/GuidePage";
 import { IncidentsPage } from "./pages/IncidentsPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { JobsPage } from "./pages/JobsPage";
@@ -48,6 +49,7 @@ function AuthenticatedApp() {
     <AppShell>
       <Routes>
         <Route path="/" element={<CommandCentrePage />} />
+        <Route path="/guide" element={<GuidePage />} />
         <Route path="/simulation-lab" element={<SimulationLabPage />} />
         <Route path="/observability" element={<ObservabilityPage />} />
         <Route path="/cmdb" element={<CmdbPage />} />

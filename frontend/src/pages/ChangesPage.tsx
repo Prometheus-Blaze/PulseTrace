@@ -100,7 +100,7 @@ export function ChangesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Change & Release Management"
-        subtitle="RBAC-approved change requests, deployment tracking, rollbacks, and incident hypothesis correlation."
+        subtitle="Track code releases and updates before they go live — useful because outages often start right after a fresh deploy."
         actions={
           <select
             aria-label="Filter change status"

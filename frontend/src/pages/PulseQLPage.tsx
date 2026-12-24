@@ -191,7 +191,7 @@ export function PulseQLPage() {
     <div className="space-y-5">
       <PageHeader
         title="PulseQL Investigation Studio & AI Assistant"
-        subtitle="Closed-allowlist typed query language, parameterized SQL compilation, evidence-first AI assistant, and human-approved remediation."
+        subtitle="A safe read-only search box for asking questions about your data — shows the exact SQL it wrote and refuses anything unsafe."
         actions={
           pStatus ? (
             <div
@@ -289,7 +289,7 @@ export function PulseQLPage() {
 
           <Panel
             title="Evidence-First AI Investigation Assistant"
-            subtitle="Translates operational questions into typed PulseQL queries; never executes raw SQL or mutating actions autonomously"
+            subtitle="Turn a normal English question into a safe PulseQL query (never runs raw SQL or changes anything by itself)"
             actions={<Cpu size={17} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />}
           >
             <form onSubmit={handleAiSubmit} className="flex flex-wrap gap-2">
@@ -390,7 +390,7 @@ export function PulseQLPage() {
         <div className="space-y-5 xl:col-span-4">
           <Panel
             title="Human-Approved Action Proposals"
-            subtitle="Requires explicit SRE / Incident Commander approval before mutating local sandbox state"
+            subtitle="Nothing runs automatically — an authorized operator has to click Approve first"
             actions={<ShieldAlert size={17} style={{ color: "var(--pt-warn)" }} aria-hidden="true" />}
           >
             {(proposalsQuery.data ?? []).length === 0 ? (

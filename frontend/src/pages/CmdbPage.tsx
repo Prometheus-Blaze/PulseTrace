@@ -61,7 +61,7 @@ export function CmdbPage() {
     <div className="space-y-5">
       <PageHeader
         title="Live Service Topology & CMDB"
-        subtitle="Configured CMDB dependencies overlaid with observed OpenTelemetry call paths, latency, error rates, and open incidents."
+        subtitle="A live map of which apps and databases talk to each other. Click any box to see what breaks if it slows down."
         actions={
           <div className="flex overflow-hidden rounded border" style={{ borderColor: "var(--pt-border)" }}>
             {[5, 15, 60].map((w) => (
@@ -266,7 +266,7 @@ export function CmdbPage() {
 
           <Panel
             title={`Upstream Impact (${depsQuery.data.upstream.length})`}
-            subtitle="Callers & processes affected if this CI degrades"
+            subtitle="Apps that call this one (they feel the pain if it slows down)"
           >
             {depsQuery.data.upstream.length === 0 ? (
               <EmptyState title="Root node" description="No upstream callers recorded." />
@@ -290,7 +290,7 @@ export function CmdbPage() {
 
           <Panel
             title={`Downstream Dependencies (${depsQuery.data.downstream.length})`}
-            subtitle="Components this CI depends on"
+            subtitle="Other apps or databases this one needs in order to work"
           >
             {depsQuery.data.downstream.length === 0 ? (
               <EmptyState title="Leaf node" description="No downstream dependencies recorded." />

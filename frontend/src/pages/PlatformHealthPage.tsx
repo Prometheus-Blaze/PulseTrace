@@ -197,7 +197,7 @@ export function PlatformHealthPage() {
     <div className="space-y-5">
       <PageHeader
         title="Platform Health & Self-Observability"
-        subtitle="Isolated control-plane telemetry for PulseTrace itself — strictly separated from Northstar business observability and RCA."
+        subtitle="Checks if PulseTrace itself is running fast and healthy — kept separate from Northstar data so it never triggers fake alerts."
         actions={
           <>
             <button
@@ -273,7 +273,7 @@ export function PlatformHealthPage() {
 
       <Panel
         title="Three-Domain Telemetry Isolation"
-        subtitle="Control-plane self-metrics never pollute Northstar Industrial Group incident detection or root-cause rankings"
+        subtitle="PulseTrace's own stats stay separate so they never pollute Northstar's incident detection or root-cause rankings"
       >
         <DataTable
           data={isolationRows}

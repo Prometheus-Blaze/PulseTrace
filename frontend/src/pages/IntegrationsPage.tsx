@@ -77,7 +77,7 @@ export function IntegrationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Integration & Outbox Delivery Feed"
-        subtitle="Live asynchronous messages routed via Integration Gateway (transactional outbox, retries, DLQ & replay)."
+        subtitle="Messages passed between apps (like 'order.completed'). Failed ones wait safely in DLQ instead of disappearing."
         actions={
           <div className="pt-subcard flex items-center gap-3 px-3 py-1.5 font-mono text-[13px] tabular-nums">
             <span>

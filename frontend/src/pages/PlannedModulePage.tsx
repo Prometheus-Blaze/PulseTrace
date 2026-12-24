@@ -26,12 +26,12 @@ export function PlannedModulePage() {
     <div className="space-y-5">
       <PageHeader
         title="Environment & Infrastructure Status"
-        subtitle="All Phase 3 enterprise modules (Command Centre, Simulation Lab, Observability, Topology, Processes, Incidents, Problems, Changes, Runbooks, PulseQL, Analytics, Audit, and RBAC) are live. Items below reflect external infrastructure deferred in Dockerless local mode."
+        subtitle="Honest checklist of what runs right here vs optional tools meant for a full Docker server or local machine."
       />
 
       <Panel
         title="External Infrastructure & Optional Integrations"
-        subtitle="Honest local environment boundaries (8 GB Windows SQLite Sandbox)"
+        subtitle="Straightforward notes on free-tier vs local/Docker boundaries"
       >
         <div className="space-y-3">
           {INFRA_LIMITATION_ITEMS.map((item) => (

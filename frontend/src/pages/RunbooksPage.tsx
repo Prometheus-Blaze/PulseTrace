@@ -239,7 +239,7 @@ export function RunbooksPage() {
     <div className="space-y-5">
       <PageHeader
         title="Knowledge Base & Safe Runbooks"
-        subtitle="Versioned SOPs restricted to predefined allowlisted local-sandbox recovery actions with approval gates."
+        subtitle="Step-by-step fix guides restricted to safe pre-approved actions (random shell or SQL commands are blocked)."
         actions={
           <select
             aria-label="Optional incident context"
@@ -263,7 +263,7 @@ export function RunbooksPage() {
         <div className="space-y-5 xl:col-span-8">
           <Panel
             title="Versioned Runbook Library"
-            subtitle="Arbitrary shell/SQL commands are strictly rejected"
+            subtitle="Only safe pre-approved actions can run — random shell/SQL commands are blocked"
           >
             <DataTable
               data={runbooksQuery.data?.runbooks ?? []}

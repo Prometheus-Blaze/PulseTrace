@@ -169,7 +169,7 @@ export function IncidentsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Incident Management & RCA Workspace"
-        subtitle="9-state enterprise incident lifecycle, deduplicated alerts, CMDB blast radius, and explainable root-cause evidence."
+        subtitle="Every outage in one place — repeat warnings get grouped together, and PulseTrace explains what probably broke and why."
         actions={
           <>
             <select
@@ -411,7 +411,7 @@ export function IncidentsPage() {
               {inc.rca_summary ? (
                 <Panel
                   title="Explainable Root-Cause Analysis"
-                  subtitle="Derived exclusively from telemetry spans, CMDB graph, and business transactions (no ground-truth access)"
+                  subtitle="Built strictly from real timings, call paths, and order records — never peeks at the injected fault answer"
                 >
                   <div className="space-y-4 text-[13.5px]">
                     {(inc.rca_summary.suspected_causes ?? []).length > 0 ? (
@@ -587,7 +587,7 @@ export function IncidentsPage() {
       {/* Full-width Alert Inbox DataTable (zero nested scroll overlap) */}
       <Panel
         title="Deduplicated Alert Inbox"
-        subtitle="Grouped by service and metric fingerprint to suppress alert storms"
+        subtitle="Repeat warnings from the same service get merged into one row so alerts don't spam you"
       >
         <DataTable
           data={alertsQuery.data ?? []}

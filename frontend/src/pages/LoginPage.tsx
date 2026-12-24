@@ -1,4 +1,4 @@
-import { KeyRound, Network, ShieldCheck } from "lucide-react";
+import { Eye, KeyRound, Network, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ErrorBanner, PasswordInput } from "../components/ui";
 import { api } from "../lib/api";
@@ -10,6 +10,20 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
+
+  const handleGuestDemo = async () => {
+    setError(null);
+    setGuestBusy(true);
+    try {
+      const res = await api.authGuestDemo();
+      signInWithToken(res.access_token, res.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Guest demo sign-in unavailable.");
+    } finally {
+      setGuestBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -71,8 +85,8 @@ export function LoginPage() {
             </div>
           ) : (
             <p className="mb-4 text-[13.5px]" style={{ color: "var(--pt-text-muted)" }}>
-              Authenticate with your synthetic enterprise credentials. Backend RBAC enforces
-              permissions across all 11 operational roles.
+              Sign in with your account below, or hop straight in with read-only Guest access to
+              take the tour and explore every page safely.
             </p>
           )}
 
@@ -111,17 +125,41 @@ export function LoginPage() {
 
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || guestBusy}
               className="pt-btn pt-btn-primary w-full py-2.5 text-[14px]"
             >
               <KeyRound size={16} aria-hidden="true" />
               {busy
-                ? "Verifying..."
+                ? "Checking..."
                 : bootstrapRequired
-                  ? "Initialize Enterprise Administrator & Sign In"
+                  ? "Create Admin Account & Sign In"
                   : "Sign In to PulseTrace"}
             </button>
           </form>
+
+          {!bootstrapRequired ? (
+            <div
+              className="mt-4 border-t pt-4"
+              style={{ borderColor: "var(--pt-border)" }}
+            >
+              <button
+                type="button"
+                onClick={handleGuestDemo}
+                disabled={busy || guestBusy}
+                className="pt-btn pt-btn-secondary w-full py-2.5 text-[13.5px]"
+              >
+                <Eye size={16} aria-hidden="true" />
+                {guestBusy ? "Opening Guest View..." : "Continue as Guest (Read-Only Tour)"}
+              </button>
+              <p
+                className="mt-2 text-center text-[12px]"
+                style={{ color: "var(--pt-text-muted)" }}
+              >
+                Guest mode lets you view everything and take the full guide without changing any
+                data. Admin passwords stay 10+ chars for security.
+              </p>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

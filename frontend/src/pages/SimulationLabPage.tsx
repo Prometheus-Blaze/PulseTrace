@@ -514,7 +514,7 @@ export function SimulationLabPage() {
     <div className="space-y-5">
       <PageHeader
         title="Simulation & Fault Laboratory"
-        subtitle="Drive real Order-to-Cash traffic, inject bounded local-sandbox faults, run isolated experiments, and execute the 68-scenario catalogue."
+        subtitle="Push fake orders through the system, break a service safely (it auto-turns off), spot what slowed down, and verify recovery."
         actions={
           faultCatalog ? (
             <div className="flex items-center gap-2 text-[13px]">
@@ -560,7 +560,7 @@ export function SimulationLabPage() {
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel
           title="Simulation Lifecycle & Workload"
-          subtitle="Bounded background traffic generator targeting Northstar API Gateway"
+          subtitle="Sends fake customer orders (live HTTP loop locally, or quick 8-order bursts on Vercel free tier)"
           actions={activeRun ? <StatusBadge status={activeRun.status} /> : null}
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -717,7 +717,7 @@ export function SimulationLabPage() {
 
         <Panel
           title="Fault Injection Controls"
-          subtitle="Sandbox-isolated runtime hooks with mandatory TTL auto-expiry"
+          subtitle="Break one service on purpose inside the sandbox — auto-expires after its timer runs out"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1">
@@ -819,7 +819,7 @@ export function SimulationLabPage() {
       {/* Section 3: Guided Experiment & Evaluation Report */}
       <Panel
         title="Guided Experiment: Payment Database Degradation"
-        subtitle="End-to-end ground-truth isolated scenario (ADR-005): baseline → DB delay → detect → RCA → recover → evaluate"
+        subtitle="Full 4-step test: take baseline → slow down payment DB → detect & diagnose → turn off fault & verify recovery"
         actions={
           <span
             className="inline-flex items-center gap-1.5 font-mono text-[13px] font-semibold"
@@ -945,7 +945,7 @@ export function SimulationLabPage() {
       {/* Section 5: Incident Scenario Catalogue — ZERO nested vertical scroll, explicit column minWidths, pagination */}
       <Panel
         title={`Incident Scenario Catalogue (${scenariosQuery.data?.total_in_catalogue ?? 68} Scenarios)`}
-        subtitle={`${scenariosQuery.data?.executable_count ?? 47} EXECUTABLE in local sandbox · ${scenariosQuery.data?.documented_only_count ?? 21} DOCUMENTED_ONLY · ${scenariosQuery.data?.compound_count ?? 10} compound multi-fault scenarios`}
+        subtitle={`${scenariosQuery.data?.executable_count ?? 47} can actually run right here · ${scenariosQuery.data?.documented_only_count ?? 21} reference-only · ${scenariosQuery.data?.compound_count ?? 10} multi-fault combo scenarios`}
       >
         <DataTable
           data={scenariosQuery.data?.scenarios ?? []}

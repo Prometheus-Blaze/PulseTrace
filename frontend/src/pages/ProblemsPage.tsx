@@ -84,7 +84,7 @@ export function ProblemsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Problem Management & Known Errors"
-        subtitle="Track recurring underlying defects, workarounds, permanent corrective actions, and linked incidents."
+        subtitle="For issues that keep coming back — group repeat incidents under one record, note the workaround, and track the real fix."
         actions={
           <select
             aria-label="Filter problem status"

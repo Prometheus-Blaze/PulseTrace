@@ -117,7 +117,7 @@ export function AuditPage() {
     <div className="space-y-5">
       <PageHeader
         title="Hash-Chained Append-Only Audit Log"
-        subtitle="Immutable SHA-256 hash-chained log across auth, RBAC, incidents, changes, runbooks, and PulseQL executions."
+        subtitle="Tamper-proof activity history covering logins, permissions, incidents, changes, runbooks, and PulseQL queries."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button

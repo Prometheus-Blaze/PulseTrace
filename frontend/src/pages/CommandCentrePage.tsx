@@ -238,7 +238,7 @@ export function CommandCentrePage() {
     <div className="space-y-5">
       <PageHeader
         title="Enterprise Command Centre"
-        subtitle="Unified operational health across Northstar services, business processes, active incidents, and live 15-minute telemetry."
+        subtitle="A quick 5-second check of the whole company — what's running fine, what's slow, and which customer orders got hit."
         actions={
           <>
             <Link to="/simulation-lab" className="pt-btn pt-btn-primary">
@@ -375,7 +375,7 @@ export function CommandCentrePage() {
         <Panel
           className="xl:col-span-6"
           title="Business-Process Health"
-          subtitle="Live execution totals across all 4 Northstar templates"
+          subtitle="Live order, supply, accounting, and factory runs across all 4 workflows"
           actions={
             <Link
               to="/processes"
@@ -419,7 +419,7 @@ export function CommandCentrePage() {
       {/* 4. Service Health Matrix */}
       <Panel
         title="Service Health Matrix"
-        subtitle="Observed 15-minute OpenTelemetry span latency and error rates across active microservices"
+        subtitle="Speed and error rates for each app over the last 15 minutes (p95 = 95% of requests finished faster than this)"
         actions={
           <Link
             to="/observability"
@@ -448,7 +448,7 @@ export function CommandCentrePage() {
       {/* 5. Recent Order-to-Cash Transactions */}
       <Panel
         title="Recent Order-to-Cash Transactions"
-        subtitle="Distributed transactions across api-gateway → order → inventory → payment → warehouse → finance"
+        subtitle="Customer orders traveling through every step: gateway → order → stock → payment → warehouse → finance"
         actions={
           <Link
             to="/processes"
@@ -478,7 +478,7 @@ export function CommandCentrePage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
           title="Integration Health"
-          subtitle={`${intgs.length} tracked async outbox/DLQ events`}
+          subtitle={`${intgs.length} messages passing between apps (DLQ = stuck waiting for retry)`}
           actions={
             <Link
               to="/integrations"
@@ -572,7 +572,7 @@ export function CommandCentrePage() {
       {/* 7. Recent Operational Activity (No nested vertical scroll) */}
       <Panel
         title="Recent Operational Activity"
-        subtitle="Hash-chained control-plane audit events"
+        subtitle="Tamper-proof history of logins, faults, incidents, and admin actions"
         actions={
           <Link
             to="/audit"
