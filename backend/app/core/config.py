@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,19 @@ class Settings(BaseSettings):
     pulsetrace_version: str = "1.0.0"
 
     database_url: str = "sqlite:///./data/pulsetrace.db"
+    serverless_demo_mode: bool = False
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_postgres_driver(cls, v: object) -> object:
+        if isinstance(v, str):
+            raw = v.strip()
+            if raw.startswith("postgres://"):
+                return "postgresql+psycopg://" + raw[len("postgres://") :]
+            if raw.startswith("postgresql://"):
+                return "postgresql+psycopg://" + raw[len("postgresql://") :]
+            return raw
+        return v
 
     telemetry_mode: Literal["local", "otlp"] = "local"
     otel_exporter_otlp_endpoint: str = ""

@@ -17,6 +17,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from analytics.detector import detect_service_anomalies
+from backend.app.core.config import get_settings
 from backend.app.db.models import (
     Alert,
     AuditEvent,
@@ -27,6 +28,7 @@ from backend.app.db.models import (
 )
 from backend.app.db.session import SessionLocal
 from backend.app.services.incident_service import correlate_anomalies_to_incidents
+from backend.app.services.serverless_demo import run_serverless_demo_burst
 from simulator.common.config import get_sim_settings
 from simulator.common.fault_hooks import SUPPORTED_FAULT_TYPES
 
@@ -124,23 +126,26 @@ def inject_fault(
 
     delivered = False
     delivery_error: str | None = None
-    try:
-        with httpx.Client(timeout=3.0) as client:
-            resp = client.post(
-                f"{target_url}/admin/faults",
-                json={
-                    "fault_id": fault_id,
-                    "fault_type": fault_type,
-                    "intensity": intensity,
-                    "ttl_seconds": bounded_ttl,
-                    "params": params or {},
-                },
-            )
-            delivered = resp.status_code < 300
-            if not delivered:
-                delivery_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
-    except httpx.HTTPError as exc:
-        delivery_error = str(exc)
+    if get_settings().serverless_demo_mode:
+        delivered = True
+    else:
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                resp = client.post(
+                    f"{target_url}/admin/faults",
+                    json={
+                        "fault_id": fault_id,
+                        "fault_type": fault_type,
+                        "intensity": intensity,
+                        "ttl_seconds": bounded_ttl,
+                        "params": params or {},
+                    },
+                )
+                delivered = resp.status_code < 300
+                if not delivered:
+                    delivery_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+        except httpx.HTTPError as exc:
+            delivery_error = str(exc)
 
     row = FaultInjection(
         organization_id=organization_id,
@@ -202,14 +207,15 @@ def deactivate_fault(
     if row is None:
         raise HTTPException(status_code=404, detail=f"Fault {fault_id} not found.")
 
-    url_map = get_service_url_map()
-    target_url = url_map.get(row.target_service)
-    if target_url:
-        try:
-            with httpx.Client(timeout=2.5) as client:
-                client.delete(f"{target_url}/admin/faults/{fault_id}")
-        except httpx.HTTPError:
-            pass
+    if not get_settings().serverless_demo_mode:
+        url_map = get_service_url_map()
+        target_url = url_map.get(row.target_service)
+        if target_url:
+            try:
+                with httpx.Client(timeout=2.5) as client:
+                    client.delete(f"{target_url}/admin/faults/{fault_id}")
+            except httpx.HTTPError:
+                pass
 
     row.active = False
     row.deactivated_at = datetime.now(UTC)
@@ -369,6 +375,15 @@ class SimulationController:
             )
             db.commit()
             db.refresh(run)
+
+            if get_settings().serverless_demo_mode:
+                burst_stats = run_serverless_demo_burst(db, organization_id, run, count=8)
+                run.stats_json = burst_stats
+                run.status = "COMPLETED"
+                run.ended_at = datetime.now(UTC)
+                db.commit()
+                db.refresh(run)
+                return run
 
             self._stop_event.clear()
             self._pause_event.clear()

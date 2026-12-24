@@ -56,6 +56,16 @@ def _serialize_fault(row: FaultInjection) -> dict[str, Any]:
 def get_fault_catalog(
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
+    from backend.app.core.config import get_settings
+
+    settings = get_settings()
+    if settings.serverless_demo_mode:
+        return {
+            "sandbox_enabled": True,
+            "environment_tag": "vercel-serverless-demo",
+            "supported_services": sorted(get_service_url_map().keys()),
+            "fault_types": [{"fault_type": k, **v} for k, v in SUPPORTED_FAULT_TYPES.items()],
+        }
     guard = check_fault_injection_allowed()
     return {
         "sandbox_enabled": guard.enabled,

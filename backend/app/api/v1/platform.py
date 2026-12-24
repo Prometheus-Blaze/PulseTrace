@@ -89,6 +89,11 @@ def get_platform_health(
         "status": status_label,
         "version": settings.pulsetrace_version,
         "environment": settings.pulsetrace_env,
+        "deployment_mode": (
+            "vercel_serverless_demo"
+            if settings.serverless_demo_mode
+            else "persistent_service_mesh"
+        ),
         "database": {
             "dialect": db.bind.dialect.name if db.bind else "unknown",
             "ready": db_ok,
