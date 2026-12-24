@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulsetrace-enterprise"
-version = "0.1.0"
+version = "1.0.0"
 description = "Enterprise Operations Intelligence, Observability, Incident Management and Root-Cause Investigation Platform"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -30,6 +30,9 @@ dev = [
     "pytest-asyncio>=0.24,<1.0",
     "ruff>=0.7,<1.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["backend*", "simulator*", "analytics*", "ai*", "evaluation*"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests", "simulator/tests"]
