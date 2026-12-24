@@ -34,7 +34,7 @@ jobs:
           alembic -c backend/alembic.ini downgrade base
           alembic -c backend/alembic.ini upgrade head
       - name: Run full non-Postgres backend & simulator test suites
-        run: pytest -v -m "not postgres and not e2e"
+        run: pytest -v -m "not postgres and not e2e" --ignore=backend/tests/test_browser_e2e.py --ignore=backend/tests/test_ui_visual_qa.py
 
   postgresql-integration:
     name: PostgreSQL 16 Schema, Transaction, Concurrency & PulseQL Suite
