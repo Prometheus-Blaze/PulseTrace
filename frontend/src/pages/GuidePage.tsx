@@ -19,11 +19,10 @@ const CREATOR_LINKS = {
   github: "https://github.com/Prometheus-Blaze",
   repo: "https://github.com/Prometheus-Blaze/PulseTrace",
   vercel: "https://vercel.com/prometheus-blaze",
-  liveApp: "https://pulsetrace-topaz.vercel.app",
   linkedin: "https://www.linkedin.com/in/aditya-tomar-547-spa",
 };
 
-const TOUR_STORAGE_KEY = "pt-guide-checklist-v1";
+const TOUR_STORAGE_KEY = "pt-guide-checklist-v2";
 
 interface PageGuide {
   title: string;
@@ -32,6 +31,7 @@ interface PageGuide {
   short: string;
   whenToOpen: string;
   firstThingToTry: string;
+  aside?: string;
 }
 
 const ALL_PAGES: PageGuide[] = [
@@ -40,247 +40,316 @@ const ALL_PAGES: PageGuide[] = [
     path: "/",
     group: "Main Workspace",
     short:
-      "The home screen. Shows in 5 seconds if the fake company is healthy, if anything is broken, and what just happened.",
-    whenToOpen: "First thing you check whenever you land on the site.",
+      "Home base. Gives you the 5-second vibe check on the whole fake company — are orders going through, is anything on fire, which app is dragging its feet, and what did people change recently.",
+    whenToOpen: "Literally every time you sign in.",
     firstThingToTry:
-      "Look at the 8 big boxes at the top (Active Faults, Open Incidents, Success Rate). Scroll down to Service Health Matrix to see which service is slowest right now.",
+      "Scan the top 8 KPI cards, then look at Service Health Matrix sorted by p95 latency (slowest app floats right to the top).",
+    aside:
+      "Took me like three tries to stop squeezing 8 cards into one cursed skinny row. If you like how spacious it looks now, you're welcome.",
   },
   {
     title: "Simulation Lab",
     path: "/simulation-lab",
     group: "Main Workspace",
     short:
-      "The fun part. A playground where you push fake customer orders through the system, break a service on purpose, spot the damage, fix it, and check if things went back to normal.",
-    whenToOpen: "When you want to watch PulseTrace catch a real problem instead of staring at idle charts.",
+      "The sandbox where you get to break stuff on purpose and feel like a chaos engineer without getting fired. Push fake customer orders, inject a slow DB or failing payment, run anomaly detection, fix the fault, and verify recovery.",
+    whenToOpen: "When the charts look boring and you want to watch PulseTrace actually catch a problem live.",
     firstThingToTry:
-      "If you're signed in as Admin, run the 4-step Guided Experiment (Inject Payment DB Delay → Detect → Deactivate → Verify). If you're in Guest mode, browse the 68-scenario catalogue at the bottom (47 actually run!).",
+      "Admins: run the 4-step Guided Experiment. Guests: scroll down to the 68-scenario catalogue (47 actually run in the sandbox, 21 are honest reference-only docs).",
+    aside:
+      "Yes, there used to be a rogue vertical scrollbar literally sitting on top of the Execute buttons here. Don't ask. There was a power cut in my area that night haha.",
   },
   {
     title: "Observability",
     path: "/observability",
     group: "Main Workspace",
     short:
-      "The magnifying glass. Raw request speeds, charts over time, error rates, and individual step-by-step records (spans) of what every app did.",
-    whenToOpen: "When Command Centre says something is slow and you want actual proof instead of guessing.",
+      "The magnifying glass. Real charts of speed & request volume over time, plus individual request receipts (spans), metrics, and structured logs linked together by trace_id.",
+    whenToOpen: "When Command Centre says something is slow and you want hard numbers instead of vibes.",
     firstThingToTry:
-      "Switch the time window (5m / 15m / 1h), filter by payment-service, and click between the Spans, OTLP Metrics, and OTLP Logs tabs.",
+      "Switch between Last 5m / 15m / 1h, filter down to payment-service, and flip across the Spans, OTLP Metrics, and OTLP Logs tabs.",
   },
   {
     title: "Live Topology",
     path: "/cmdb",
     group: "Main Workspace",
     short:
-      "Basically Google Maps for our servers. Every box is an app or database, every arrow shows who calls who. If payment-service trips, you can immediately see who else feels the hit.",
-    whenToOpen: "When you want to answer 'okay, this one box broke — what else gets wrecked because of it?'",
+      "Basically Google Maps for apps and databases. Every box is a service, every line is a dependency. It overlays the static blueprint (CMDB) with actual live traffic calls.",
+    whenToOpen: "When one app breaks and you want to see who else is about to have a terrible afternoon.",
     firstThingToTry:
-      "Click payment-service in the map and read the Node Inspector panel: Upstream = who calls it, Downstream = what it depends on.",
+      "Click payment-service and check Upstream (who calls it) vs Downstream (what it depends on).",
+    aside:
+      "Notice I didn't make the graph bounce around like a physics screensaver. It actually lets you click a box without chasing it across the screen.",
   },
   {
     title: "Business Processes",
     path: "/processes",
     group: "Main Workspace",
     short:
-      "Shows actual business workflows step by step instead of random server jargon. Four flows: Order-to-Cash (getting paid), Procure-to-Pay (buying supplies), Record-to-Report (accounting), Plan-to-Produce (making stuff).",
-    whenToOpen: "When you want to trace one specific order or invoice from start to finish.",
+      "Where PulseTrace stops sounding like a server nerd and starts talking like the actual business. Holds 4 workflows: Order-to-Cash (getting paid), Procure-to-Pay (buying raw material), Record-to-Report (closing the books), and Plan-to-Produce (factory runs).",
+    whenToOpen: "When you want to trace one exact order, invoice, purchase order, or shipment from start to finish.",
     firstThingToTry:
-      "Click any transaction row (like ORD-...) to see every stage it passed through and how many milliseconds each step took.",
+      "Click any ORD-... transaction row to open its full stage-by-stage timeline and linked OpenTelemetry spans.",
   },
   {
     title: "Incidents & Alerts",
     path: "/incidents",
     group: "Fixing Things",
     short:
-      "When something actually breaks, PulseTrace groups noisy repeat warnings into one clean Incident card and explains what it thinks caused the mess (and shows the receipts).",
-    whenToOpen: "Whenever a red/orange incident shows up on Command Centre.",
+      "Groups noisy duplicate warnings into one clean Incident card (so 400 screaming alerts don't wake up your phone), walks through a 9-step lifecycle from New to Closed, and runs explainable Root-Cause Analysis.",
+    whenToOpen: "Whenever a red or orange card pops up on Command Centre.",
     firstThingToTry:
-      "Open INC-0002 (or whichever incident is listed), read 'Explainable Root-Cause Analysis', and notice how it separates hard facts from guesses.",
+      "Open an incident and read Explainable Root-Cause Analysis — notice it separates 'Directly Observed Facts' from 'Suspected Causes' instead of blindly hallucinating.",
+    aside:
+      "The detector isn't allowed to peek at which fault was injected. If it gets it right, it actually earned it.",
   },
   {
     title: "Problem Records",
     path: "/problems",
     group: "Fixing Things",
     short:
-      "Incidents are one-off fires. Problems are 'yo, why does this same fire keep happening every Tuesday?' This page tracks the root fix and temporary workarounds.",
-    whenToOpen: "After the same service breaks multiple times.",
+      "Difference between Incident and Problem: Incident = 'the kitchen is on fire right now.' Problem = 'why does the toaster keep catching fire every Tuesday?' Tracks known errors (KE-...), workarounds, and permanent fixes.",
+    whenToOpen: "When the same service keeps breaking repeatedly.",
     firstThingToTry:
-      "Check any known-error code (like KE-...) and how incidents link back to one underlying problem.",
+      "Check how recurring incidents link back under one underlying Problem record.",
   },
   {
     title: "Change Management",
     path: "/changes",
     group: "Fixing Things",
     short:
-      "Every time someone updates code, tweaks a database, or ships a release, it gets logged here — and someone with permission has to approve it first. Super handy because 70% of outages start right after a deploy.",
-    whenToOpen: "Right after an outage starts — first question in tech is always 'did someone just push something?'",
+      "Tracks code deploys, config tweaks, and database migrations — with approval gates before rollout and rollback buttons if things go sideways. Crucial because half of all outages happen 4 minutes after someone says 'tiny push, won't break anything.'",
+    whenToOpen: "First thing after any sudden outage starts.",
     firstThingToTry:
-      "Compare the timestamp of the latest Deployed change against the timestamp of an open incident.",
+      "Check the deployed timestamps here and compare them against the start time of an open incident.",
   },
   {
     title: "Runbooks & SOPs",
     path: "/runbooks",
     group: "Fixing Things",
     short:
-      "Step-by-step cheat sheets for fixing known issues safely — so nobody panics and deletes the wrong table at 3am. Only pre-approved actions can run; random shell commands are blocked.",
-    whenToOpen: "When an incident happens and you want the approved playbook to handle it.",
+      "Step-by-step fix playbooks so nobody panics and accidentally drops a production table at 3am. Only predefined, allowlisted actions can execute — raw shell/SQL injection is flat-out blocked.",
+    whenToOpen: "When you have an open incident and want the approved checklist to handle it.",
     firstThingToTry:
-      "Read a runbook's risk level, steps, and prerequisites to see how approval gates work.",
+      "Look at the risk level and approval gate on a runbook before it executes.",
   },
   {
     title: "PulseQL AI",
     path: "/pulseql",
     group: "Ask & Measure",
     short:
-      "A super-locked-down search language (PulseQL) plus an AI helper box. Type what you want to check, it turns it into a safe read-only query, runs it, and shows the exact SQL it compiled.",
-    whenToOpen: "When you want fast answers without clicking through 6 different tables.",
+      "A safe, locked-down query language (PulseQL) plus an AI helper box. Converts a normal question into a validated AST, compiles read-only parameterized SQL, and blocks sensitive tables (users, sessions, ground truth, audit logs).",
+    whenToOpen: "When you want quick answers across services, incidents, alerts, or transactions without clicking 5 screens.",
     firstThingToTry:
-      "Click one of the Preset buttons (#1-#5) and hit Compile & Execute PulseQL. Notice the badge clearly tells you whether a live LLM is connected or if it's running in honest deterministic rule mode.",
+      "Hit Preset #1 and click Compile & Execute PulseQL. Check the badge: it honestly tells you if a live LLM key is hooked up or if it's running in deterministic rule mode.",
+    aside:
+      "No fake 'AI typing...' animations here. If there's no API key, it straight up tells you it's using deterministic rules.",
   },
   {
     title: "Analytics & SLOs",
     path: "/analytics",
     group: "Ask & Measure",
     short:
-      "The report card. Tracks how fast bugs get caught (MTTD) and fixed (MTTR), whether reliability promises (SLOs/SLAs) are being kept, and runs the Benchmark v3 test suite that grades PulseTrace's own detector & root-cause engine.",
-    whenToOpen: "When you want proof, numbers, error budgets, or to export a CSV.",
+      "The report card. Tracks MTTD (how fast we spot trouble), MTTA (how fast someone picks up), MTTR (how fast it's fixed), SLO/SLA error budgets, CSV export, and the Benchmark v1/v2/v3 suite.",
+    whenToOpen: "When you want hard scores, error budgets, or to grade the detector's accuracy with confusion matrices and 95% Wilson confidence intervals.",
     firstThingToTry:
-      "Toggle between Executive View and Engineering View, then check the Scientific Scenario Benchmark Suite dropdown (v1, v2, v3).",
+      "Flip between Executive View and Engineering View, then peek at the Benchmark v3 dropdown (includes an 8-tier RCA ablation where we literally delete half the dependency map to see if it still works).",
   },
   {
     title: "Platform Health",
     path: "/platform-health",
     group: "Under the Hood",
     short:
-      "Who watches the watcher? This page checks if PulseTrace itself is healthy — API speed, Postgres ping, Redis status, retention policies — and keeps its own stats separate so it never messes up Northstar's charts.",
-    whenToOpen: "If the dashboard itself feels slow, or you want to verify Postgres + Redis are both green.",
+      "Who monitors the monitoring app? Shows PulseTrace's own API speed, database ping, Redis status, retention policies, and keeps its own stats strictly isolated so a slow dashboard click never fakes a Northstar outage.",
+    whenToOpen: "When you want to verify Neon Postgres and Upstash Redis are both actually green right now.",
     firstThingToTry:
-      "Check the Three-Domain Telemetry Isolation table: pulsetrace_internal is marked NO · ISOLATED so it never pollutes Northstar alerts.",
+      "Check the Three-Domain Telemetry Isolation table: pulsetrace_internal says NO · ISOLATED.",
   },
   {
     title: "Jobs & Automation",
     path: "/jobs",
     group: "Under the Hood",
     short:
-      "Tracks background tasks that run on schedules (like nightly cleanups, billing sweeps, and burst reconciliation runs).",
-    whenToOpen: "When data looks stale or a scheduled job came back PARTIAL / FAILED.",
+      "History of scheduled background tasks and batch sweeps — order reconciliations, inventory reorder checks, period-end sweeps, and serverless burst runs.",
+    whenToOpen: "When totals look slightly behind or a job shows PARTIAL / FAILED.",
     firstThingToTry:
-      "Check the latest O2C_RECONCILIATION_BURST row and hover its summary to see counts.",
+      "Inspect the latest O2C_RECONCILIATION_BURST row and hover its summary column.",
   },
   {
     title: "Integrations",
     path: "/integrations",
     group: "Under the Hood",
     short:
-      "Shows messages flying between services (like 'order.completed'). Uses an outbox pattern so messages don't silently vanish if another service hiccups — failed ones land in DLQ (dead-letter queue) instead of disappearing.",
-    whenToOpen: "When an order finished in one service but the next service never got the memo.",
+      "Tracks messages traveling between services (like 'order.completed') using a transactional outbox so events don't vanish into thin air if the receiver blips. Failed ones land in DLQ (dead-letter queue) instead of dying silently.",
+    whenToOpen: "When one app says 'I finished my part!' and the next app says 'never heard of it.'",
     firstThingToTry:
-      "Look at the Status column: DELIVERED = made it through, DLQ = stuck waiting for inspection/retry.",
+      "Sort by status to spot DELIVERED vs DLQ records.",
   },
   {
     title: "Audit Log",
     path: "/audit",
     group: "Under the Hood",
     short:
-      "The receipts. Every login, fault injection, incident update, and query is written here and chained together with SHA-256 math hashes. If anyone secretly edits an old row in the database, Verify Chain Integrity catches it.",
-    whenToOpen: "When you want to prove who did what and when — or test the hash-chain check.",
+      "The receipts. Every login, fault, incident transition, approval, and PulseQL run is logged and chained via SHA-256 hashes (each row fingerprints the row before it). Tamper with one row and the chain verifier immediately calls it out.",
+    whenToOpen: "When you want proof of who did what, or want to verify the cryptographic chain live.",
     firstThingToTry:
-      "Click Verify Chain Integrity at the top right, or hit Export NDJSON to download a signed-digest copy.",
+      "Click Verify Chain Integrity (admins/auditors) or Export NDJSON to download a hash-verified copy.",
   },
   {
     title: "Users & RBAC",
     path: "/users",
     group: "Under the Hood",
     short:
-      "Admin-only screen for managing accounts across 11 enterprise roles (from Executive Read-Only up to Enterprise Administrator), rotating session tokens, and changing your password.",
-    whenToOpen: "When you're signed in as Admin and want to rotate credentials or add a role-scoped user.",
+      "Admin-only account manager across 11 enterprise roles (from Executive Read-Only up to Enterprise Administrator), session token rotation, and password changes (scrypt salted hashing, 10+ chars enforced).",
+    whenToOpen: "Only visible to Admins — if you're in Guest mode you won't even see it in the sidebar (and the backend enforces 403 even if you hit the URL directly).",
     firstThingToTry:
-      "Hidden automatically in Guest/Read-Only mode — that's backend RBAC working for real, not just hiding a button.",
+      "Change password or rotate your session token to see old cookies invalidated on the spot.",
+    aside:
+      "Added eye toggles on every password field after staring at 29 black dots for 5 minutes wondering if I forgot a letter.",
   },
   {
     title: "Env & Roadmap",
     path: "/roadmap",
     group: "Under the Hood",
     short:
-      "The honest status board. Tells you clearly what runs live right here vs what's meant for local/Docker/external tools (no pretending fake features exist).",
-    whenToOpen: "Whenever you're curious why a feature says optional or external.",
+      "Honest checklist of what's running live here vs what belongs in local Docker or optional paid tools (Grafana Tempo, Loki, Prometheus, live OpenAI key, k6/Locust).",
+    whenToOpen: "When you want zero BS on what's actually deployed vs deferred.",
     firstThingToTry:
-      "Check the difference between the free-tier hosted setup and the full 13-container local runner.",
+      "Compare the Vercel $0 Hobby setup against the local 13-container Compose setup.",
   },
+];
+
+const BUSINESS_FLOWS = [
+  {
+    code: "ORDER_TO_CASH",
+    name: "Order-to-Cash (O2C)",
+    vibe: "Someone buys something → we get paid → we ship it → accounting balances.",
+    steps:
+      "Customer Order → Order Validation → Inventory Reservation → Payment Auth & Capture → Warehouse Fulfilment → Shipment → Invoice → Accounting Reconciliation.",
+  },
+  {
+    code: "PROCURE_TO_PAY",
+    name: "Procure-to-Pay (P2P)",
+    vibe: "We need raw parts → buy from supplier → make sure what arrived matches the bill → pay them.",
+    steps:
+      "Requisition → Approval → Supplier PO → Goods Receipt → Vendor Invoice → 3-Way Match → Accounts Payable → Settlement → Ledger Posting.",
+  },
+  {
+    code: "RECORD_TO_REPORT",
+    name: "Record-to-Report (R2R)",
+    vibe: "Make sure every dollar in = dollar out at the end of the month so finance doesn't cry.",
+    steps:
+      "Business Events → Journal Generation → Balanced Debit/Credit Ledger Posting → Reconciliation → Period-End Close → Reporting.",
+  },
+  {
+    code: "PLAN_TO_PRODUCE",
+    name: "Plan-to-Produce (P2P / M2P)",
+    vibe: "Check if we actually have enough screws & motors → build the batch → stock the finished item.",
+    steps:
+      "Demand Plan → Production Order → Bill-of-Materials Check → Raw Material Reservation → Manufacturing Batch → Finished-Goods Receipt → Costing.",
+  },
+];
+
+const THIRTEEN_SERVICES = [
+  ["api-gateway", "Front door receiving customer orders and routing calls."],
+  ["order-service", "Validates orders and keeps order lifecycle state."],
+  ["inventory-service", "Atomic stock reservations (no overselling when 2 people click Buy together)."],
+  ["payment-service", "Idempotent auth/capture/refund (clicking twice never charges twice)."],
+  ["warehouse-service", "Picking, packing, and shipment creation."],
+  ["finance-service", "Invoices, balanced double-entry journals, and reconciliation."],
+  ["customer-portal", "Customer-facing order intake entry layer."],
+  ["procurement-service", "Supplier purchase orders, requisitions, and 3-way matching."],
+  ["integration-gateway", "Transactional outbox, retries, dead-letter queue & replay."],
+  ["notification-service", "Event-driven customer/internal alerts."],
+  ["job-scheduler", "Recurring sweeps, batch syncs, and runtime baseline tracking."],
+  ["analytics-service", "Reporting & ETL aggregation jobs."],
+  ["manufacturing-service", "BOM checks, raw material holds, and factory batch runs."],
 ];
 
 const GLOSSARY: Array<{ term: string; plain: string }> = [
   {
     term: "p50 / p95 / p99 latency",
     plain:
-      "Fancy way of talking about speed. p50 = normal/median request. p95 = 95 out of 100 requests were faster than this (catches slow spikes way better than plain averages). p99 = the slowest 1%.",
+      "Normal averages lie. If 9 people wait 10ms and 1 person waits 9 seconds, the average looks 'meh' even though someone is furious. p50 = middle user. p95 = 95% of users were faster than this. p99 = worst 1%.",
   },
   {
     term: "Span & Trace",
     plain:
-      "Think of a restaurant order. The whole trip (order → kitchen → plate → bill) is a Trace. Each individual step (kitchen cooking = 400ms) is a Span.",
+      "Imagine ordering biryani. The whole trip (app → restaurant → rider → your door) is a Trace. Each individual leg (restaurant cooking = 18 mins, rider stuck in traffic = 12 mins) is a Span.",
   },
   {
     term: "CMDB / Topology",
     plain:
-      "Fancy corporate name for a map of what apps, databases, and services exist and which ones depend on each other.",
+      "Corporate word for a map of all apps, databases, queues, and which ones need each other to survive.",
   },
   {
     term: "SLO / SLA / Error Budget",
     plain:
-      "SLO = the promise our team sets ('99.5% of payments work'). SLA = the promise with a customer/contract. Error budget = how much room for tiny failures is left before we break that promise.",
+      "SLO = team promise ('99.5% of payments succeed'). SLA = customer contract promise. Error budget = the tiny slice of allowed failure (0.5%) before alarms start going off.",
   },
   {
     term: "Outbox & DLQ",
     plain:
-      "Outbox = save the message in your DB before sending it so it never vanishes if the network blinks. DLQ (Dead-Letter Queue) = the holding bin for messages that kept failing so a human can fix & replay them.",
+      "Outbox = write the message to your own DB first so it doesn't disappear if Wi-Fi blinks mid-send. DLQ = parking lot for messages that kept failing so humans can inspect & replay them later.",
   },
   {
     term: "Incident vs Problem",
     plain:
-      "Incident = 'the payment service is slow RIGHT NOW, stop the bleeding.' Problem = 'this is the 4th time it happened this month, fix the real root bug.'",
+      "Incident = 'app is slow right now, stop the bleeding.' Problem = 'this is the 4th outage this month, fix the actual bug.'",
   },
   {
     term: "RCA (Root-Cause Analysis)",
     plain:
-      "Detective work. Looking at timings, call paths, errors, and recent changes to figure out what actually broke first (not just who screamed loudest).",
+      "Finding who started the domino chain. If api-gateway is slow only because payment-service's DB froze, the root cause is payment-service — not api-gateway.",
+  },
+  {
+    term: "Ground-Truth Isolation",
+    plain:
+      "The detector and RCA engine literally cannot read the FaultInjection table while diagnosing. Only AFTER they write down their guess does the evaluator peek at the real answer to score them.",
   },
   {
     term: "RBAC (11 roles)",
     plain:
-      "Role-Based Access Control. Rules checked on the backend server deciding who can just look (Guest / Executive Read-Only) vs who can approve changes, inject faults, or manage users.",
+      "Backend-enforced permissions. Guest can look at charts; Admin can inject faults or add users. Hiding buttons is just polite UX — the API itself returns 403.",
   },
   {
     term: "PulseQL",
     plain:
-      "A tiny safe query language I built so you (or an AI) can ask read-only questions without letting anyone run raw DROP TABLE SQL.",
+      "A tiny read-only query language I wrote so users or AI can pull structured answers without ever allowing raw DROP TABLE SQL.",
   },
   {
     term: "SHA-256 Audit Chain",
     plain:
-      "Each log row stores a math fingerprint of the row right before it. Edit any old row behind the scenes and every fingerprint after it stops matching.",
+      "Each audit row hashes its own content + the previous row's hash. Secretly alter row #3 in Postgres and rows #3..#99 instantly fail verification.",
   },
   {
-    term: "Idempotency",
+    term: "Idempotency & Saga Compensation",
     plain:
-      "Clicking 'Pay' twice by accident shouldn't charge your card twice. Same thing here for orders, payments, and messages.",
+      "Idempotency = retrying the same request doesn't charge or reserve stock twice. Compensation = if step 4 (warehouse) fails, step 3 (payment) refunds and step 2 (stock) releases automatically.",
+  },
+  {
+    term: "Ablation Study (Benchmark v3)",
+    plain:
+      "We turn off pieces of the RCA engine one by one (e.g., hide the dependency graph, or delete half the CMDB edges) and measure how much accuracy drops. Proves each signal actually pulls its weight.",
   },
   {
     term: "Serverless Demo Mode",
     plain:
-      "On Vercel's free tier ($0/mo), you can't run 13 always-on Docker containers 24/7. So the live website runs realistic 8-order bursts directly into real Neon Postgres while honoring active faults. The full 13-service HTTP mesh runs locally or in Docker.",
+      "Vercel Hobby ($0/mo) can't keep 13 separate Docker containers running 24/7. So the live website executes bounded 8-order bursts directly into real Neon Postgres while honoring active fault rows. Full 13-container HTTP mesh runs locally or via Docker.",
   },
 ];
 
 const CHECKLIST_STEPS = [
-  "Read the top 3 boxes on this page so you know what PulseTrace is trying to solve.",
-  "Open Command Centre and check if any incidents or red/orange services are showing.",
-  "Head to Business Processes and click one order to trace every step it went through.",
-  "Click Live Topology and select payment-service to see what depends on it.",
-  "Open Observability and compare p50 vs p95 speed on the services table.",
-  "Go to Incidents & Alerts, open an incident, and read the Root-Cause Analysis card.",
-  "Open Simulation Lab and browse the 68-scenario catalogue (filter by database or compound).",
-  "Visit PulseQL AI, click a preset button, and run a safe read-only query.",
-  "Open Platform Health and confirm both PostgreSQL and Redis say ready.",
-  "Open Audit Log and click Verify Chain Integrity to watch the SHA-256 check run live.",
+  "Skim 'What even is PulseTrace?' so the whole concept clicks in 30 seconds.",
+  "Open Command Centre and spot which service has the highest p95 latency.",
+  "Click into Business Processes and trace one ORD-... order from start to finish.",
+  "Open Live Topology and click payment-service to see what depends on it.",
+  "Visit Observability and compare p50 vs p95 latency across the services table.",
+  "Open Incidents & Alerts, pick an incident, and read the Root-Cause Analysis card.",
+  "Browse Simulation Lab's 68-scenario catalogue (try filtering by compound or database).",
+  "Open PulseQL AI, click Preset #1, and run a safe read-only query.",
+  "Visit Platform Health and confirm PostgreSQL + Redis are both green.",
+  "Open Audit Log and check the SHA-256 hash chain entries.",
 ];
 
 export function GuidePage() {
@@ -290,12 +359,12 @@ export function GuidePage() {
       const saved = JSON.parse(window.localStorage.getItem(TOUR_STORAGE_KEY) ?? "null");
       if (Array.isArray(saved) && saved.length === CHECKLIST_STEPS.length) return saved;
     } catch {
-      // ignore bad local storage
+      // ignore
     }
     return CHECKLIST_STEPS.map(() => false);
   });
-  const [eggClicks, setEggClicks] = useState(0);
-  const eggUnlocked = eggClicks >= 5;
+  const [badgeTaps, setBadgeTaps] = useState(0);
+  const [secretNoteOpen, setSecretNoteOpen] = useState(false);
 
   useEffect(() => {
     window.localStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify(checked));
@@ -310,14 +379,14 @@ export function GuidePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Start Here — The No-Jargon PulseTrace Guide"
-        subtitle="Everything on this site explained in normal human language so you don't need an SAP manual or 5 years of SRE trauma to figure it out."
+        title="Start Here — The Complete No-Jargon Guide"
+        subtitle="Read this once and you'll know your way around the whole site better than someone squinting at an SAP portal for the first time."
         actions={
           <button
             type="button"
-            onClick={() => setEggClicks((c) => c + 1)}
+            onClick={() => setBadgeTaps((c) => c + 1)}
             className="pt-btn pt-btn-secondary font-mono text-[12px]"
-            title="Just an innocent author badge... definitely don't click it 5 times."
+            title="Just my name. Definitely nothing weird happens if you click it a few times."
           >
             <Sparkles size={14} aria-hidden="true" />
             by admin Aditya Tomar
@@ -325,42 +394,43 @@ export function GuidePage() {
         }
       />
 
-      {eggUnlocked ? (
+      {badgeTaps >= 5 ? (
         <div
           role="status"
-          className="rounded-md border p-4 font-mono text-[13px]"
+          className="rounded-md border p-4 text-[13.5px]"
           style={{
             backgroundColor: "var(--pt-ok-bg)",
             borderColor: "var(--pt-ok-border)",
-            color: "var(--pt-ok)",
+            color: "var(--pt-text)",
           }}
         >
-          <strong>// easter egg unlocked (+10 SRE XP)</strong>
-          <p className="mt-1 font-sans text-[13.5px]" style={{ color: "var(--pt-text)" }}>
-            Okay you actually clicked my name 5 times. Respect. Fun fact: this whole site runs
-            live on real Postgres + Redis for literally <strong>$0/month</strong> because I
-            refused to hand a cloud bill over just to host a portfolio project. If you're hiring or
-            just snooping around, scroll down to the bottom and say hi.
+          <strong className="font-mono" style={{ color: "var(--pt-ok)" }}>
+            // alright you found the tap easter egg ({badgeTaps} taps)
+          </strong>
+          <p className="mt-1">
+            Congrats, you have the exact curiosity of a good engineer (or you're procrastinating
+            something important — either way I respect it). Fun fact: the entire backend, Postgres
+            16, Redis, and frontend run live for literally <strong>$0/month</strong>.
           </p>
         </div>
       ) : null}
 
-      {/* Jump nav */}
       <div className="flex flex-wrap gap-2 text-[12.5px]">
         {[
           ["#what-is-this", "What is this?"],
-          ["#quick-checklist", `10-Step Tour (${doneCount}/${CHECKLIST_STEPS.length})`],
-          ["#panic-card", "Panic Cheat Sheet"],
-          ["#every-page", "Every Page Explained"],
+          ["#architecture", "How it works"],
+          ["#northstar", "Northstar & 13 Services"],
+          ["#checklist", `10-Step Tour (${doneCount}/${CHECKLIST_STEPS.length})`],
+          ["#every-page", "Every Page (17)"],
+          ["#security-ai", "Security, AI & Benchmarks"],
           ["#glossary", "Jargon Translator"],
-          ["#honest-box", "Real vs Fake"],
-          ["#dev-confessions", "Dev Notes & Eggs"],
+          ["#run-locally", "Run It Yourself"],
           ["#about-creator", "About Aditya"],
         ].map(([href, label]) => (
           <a
             key={href}
             href={href}
-            className="rounded border px-3 py-1.5 font-medium transition-colors hover:opacity-85"
+            className="rounded border px-3 py-1.5 font-medium transition-opacity hover:opacity-80"
             style={{
               backgroundColor: "var(--pt-surface)",
               borderColor: "var(--pt-border)",
@@ -374,42 +444,150 @@ export function GuidePage() {
 
       <section id="what-is-this" className="scroll-mt-6">
         <Panel
-          title="Okay, real talk — what even is PulseTrace?"
-          subtitle="If you read only one box on this page, read this one."
+          title="First things first — what even is PulseTrace?"
+          subtitle="No buzzwords. Just the actual point of the project."
         >
           <div className="space-y-3 text-[14px] leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
             <p>
-              Most monitoring dashboards are annoying. A database gets slow and the dashboard just
-              starts yelling <span className="font-mono font-semibold">CPU HIGH! DB LATENCY!</span>{" "}
-              Cool, thanks bro, now tell me what actually broke for real people.
+              Normal monitoring apps are weirdly unhelpful during a real outage. A database stalls
+              and the dashboard screams <span className="font-mono font-semibold">LATENCY SPIKE!</span>{" "}
+              Cool, nice red chart, zero clue what actually broke for customers.
             </p>
             <p>
-              <strong>PulseTrace connects technical glitches to actual business damage.</strong>{" "}
-              Inside here lives a fictional manufacturing company called{" "}
-              <strong>Northstar Industrial Group</strong> (100% fake data, zero real customers or
-              cards). When something slows down — say the payment database starts dragging by 650ms
-              — PulseTrace doesn't just fire a vague red alert. It figures out:
+              <strong>PulseTrace connects tech failures to actual business consequences.</strong>{" "}
+              When the payment database gets 650ms slower, PulseTrace doesn't just shrug and draw a
+              red line. It traces the domino effect through orders, inventory, warehouse shipments,
+              and accounting — then tells you:
             </p>
             <ul className="list-disc space-y-1 pl-6">
-              <li>Which exact service started the mess (not just the innocent app waiting on it).</li>
-              <li>Which business flow got hit (Orders, Supplies, Accounting, or Factory Production).</li>
-              <li>Which exact order IDs got slowed down or stuck.</li>
-              <li>What evidence actually backs up that conclusion (facts separated from guesses).</li>
-              <li>Who owns it, what recent update might be related, and what fix guide to follow.</li>
+              <li>What actually started the mess (not just the innocent app stuck waiting on it).</li>
+              <li>Which business process got hit and which exact order IDs got slowed or failed.</li>
+              <li>Hard observed facts vs guesses — separated cleanly so nobody jumps to conclusions.</li>
+              <li>Whether a recent code change happened right before the spike (as a clue, not proof).</li>
+              <li>Which team owns it, which safe runbook applies, and whether it actually recovered.</li>
             </ul>
-            <p>
-              And if you're reading this right after finishing school or switching into tech: you
-              don't need to memorize corporate buzzwords first. Everything in this guide translates
-              the big words into normal English.
+            <p className="text-[13px]" style={{ color: "var(--pt-text-muted)" }}>
+              Side note: the whole vibe is inspired by tools like Datadog, ServiceNow, and SAP —
+              except without needing a 400-page vendor manual or a Fortune 500 budget just to run it.
             </p>
           </div>
         </Panel>
       </section>
 
-      <section id="quick-checklist" className="scroll-mt-6">
+      <section id="architecture" className="scroll-mt-6">
+        <Panel
+          title="How the whole platform fits together (the big picture)"
+          subtitle="Same codebase, two ways to run it — and honestly how this live $0/mo site works."
+        >
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-[13.5px]">
+            <div className="pt-subcard p-3.5">
+              <div className="font-mono text-[12px] font-bold" style={{ color: "var(--pt-accent)" }}>
+                1. FRONTEND (VERCEL)
+              </div>
+              <p className="mt-1.5 leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
+                React 19 + TypeScript + Vite + Tailwind CSS. Talks to <code>/api/*</code> on the
+                exact same domain so cookies work cleanly with zero weird cross-origin glitches.
+              </p>
+            </div>
+            <div className="pt-subcard p-3.5">
+              <div className="font-mono text-[12px] font-bold" style={{ color: "var(--pt-accent)" }}>
+                2. BACKEND (FASTAPI)
+              </div>
+              <p className="mt-1.5 leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
+                Runs via Vercel Services (Beta) in Python 3.13. Handles auth, RBAC, CMDB, processes,
+                anomaly detection, RCA, PulseQL compiler, SLOs, audit chain, and OTLP receivers.
+              </p>
+            </div>
+            <div className="pt-subcard p-3.5">
+              <div className="font-mono text-[12px] font-bold" style={{ color: "var(--pt-ok)" }}>
+                3. DATA (NEON + UPSTASH)
+              </div>
+              <p className="mt-1.5 leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
+                Real managed PostgreSQL 16 (Neon free tier, Alembic <code>0001..0005</code>) +
+                real managed Redis (Upstash free tier, sliding-window rate limiter).
+              </p>
+            </div>
+            <div className="pt-subcard p-3.5">
+              <div className="font-mono text-[12px] font-bold" style={{ color: "var(--pt-warn)" }}>
+                4. HOSTED vs FULL LOCAL
+              </div>
+              <p className="mt-1.5 leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
+                On Vercel's $0 plan, bursts write realistic orders &amp; spans straight to Postgres
+                honoring active faults. Locally (or via Docker Compose), all 13 separate FastAPI
+                microservices talk over real HTTP with W3C trace headers.
+              </p>
+            </div>
+          </div>
+
+          <details className="pt-subcard mt-3 p-3 text-[13px]">
+            <summary className="cursor-pointer font-semibold">
+              Psst — why did PostgreSQL 16 throw a fit the first time CI ran?
+            </summary>
+            <p className="mt-1.5" style={{ color: "var(--pt-text-muted)" }}>
+              Local SQLite didn't care how long a string column was. The second real PostgreSQL 16
+              spun up on GitHub Actions, it yelled because Alembic's default{" "}
+              <code>version_num</code> column is 32 chars and one of my migration names was 33 chars
+              long. Literally one character. Widened it to 128 and everything went green.
+            </p>
+          </details>
+        </Panel>
+      </section>
+
+      <section id="northstar" className="scroll-mt-6">
+        <Panel
+          title="Meet Northstar Industrial Group (our fake company)"
+          subtitle="100% synthetic data. No real people, no real credit cards, no real factory."
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-2">
+              {BUSINESS_FLOWS.map((bf) => (
+                <div key={bf.code} className="pt-subcard p-3.5 text-[13.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">{bf.name}</span>
+                    <span className="font-mono text-[11px]" style={{ color: "var(--pt-accent)" }}>
+                      {bf.code}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-medium" style={{ color: "var(--pt-text-secondary)" }}>
+                    {bf.vibe}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[11.5px]" style={{ color: "var(--pt-text-muted)" }}>
+                    {bf.steps}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <div className="mb-2 text-[13.5px] font-bold">
+                The 13 microservices behind Northstar (each with its own data boundary)
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-[12.5px]">
+                {THIRTEEN_SERVICES.map(([name, desc]) => (
+                  <div key={name} className="pt-subcard p-2.5">
+                    <div className="font-mono font-bold" style={{ color: "var(--pt-text)" }}>
+                      {name}
+                    </div>
+                    <div className="mt-0.5" style={{ color: "var(--pt-text-muted)" }}>
+                      {desc}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
+                That one week where I got stubborn about "no giant shared database where every
+                service cheats and joins every table" definitely cost me extra sleep — worth it
+                though.
+              </p>
+            </div>
+          </div>
+        </Panel>
+      </section>
+
+      <section id="checklist" className="scroll-mt-6">
         <Panel
           title={`10-Step Interactive Tour (${doneCount}/${CHECKLIST_STEPS.length} done)`}
-          subtitle="Click items as you explore the site — your progress saves right in your browser."
+          subtitle="Check these off as you click around. Saves in your browser automatically."
           actions={
             doneCount > 0 ? (
               <button
@@ -417,7 +595,7 @@ export function GuidePage() {
                 onClick={() => setChecked(CHECKLIST_STEPS.map(() => false))}
                 className="pt-btn pt-btn-secondary pt-btn-sm"
               >
-                Reset Checklist
+                Reset
               </button>
             ) : undefined
           }
@@ -458,61 +636,24 @@ export function GuidePage() {
                 color: "var(--pt-ok)",
               }}
             >
-              🎉 Boom — you officially know PulseTrace better than most people know their own Jira
-              board.
+              10/10 done! You officially know this app better than half the people who stare at
+              real enterprise portals all day.
             </div>
           ) : null}
-        </Panel>
-      </section>
-
-      <section id="panic-card" className="scroll-mt-6">
-        <Panel
-          title="The Panic-Button Cheat Sheet"
-          subtitle="Real-world questions people ask during an outage and literally where to click."
-        >
-          <div className="grid gap-3 md:grid-cols-2">
-            {[
-              {
-                q: "“Bro, checkout feels super slow — what happened?”",
-                a: "1) Command Centre → check Service Health Matrix. 2) Incidents & Alerts → read Root-Cause Analysis. 3) Change Management → check if someone just deployed code.",
-              },
-              {
-                q: "“Which customer orders actually got messed up?”",
-                a: "1) Business Processes → click Order-to-Cash. 2) Search any ORD-... or check the failed/slow list in Incidents → Observed Business Process Impact.",
-              },
-              {
-                q: "“If inventory goes down, what else explodes?”",
-                a: "Live Topology → click inventory-service → read Upstream Impact. Those are the apps that break when inventory sneezes.",
-              },
-              {
-                q: "“Did someone tamper with the history or fake logs?”",
-                a: "Audit Log → Verify Chain Integrity. Every event has a SHA-256 hash linked to the event before it.",
-              },
-            ].map((item) => (
-              <div key={item.q} className="pt-subcard p-3.5 text-[13.5px]">
-                <div className="font-semibold" style={{ color: "var(--pt-text)" }}>
-                  {item.q}
-                </div>
-                <p className="mt-1.5 leading-relaxed" style={{ color: "var(--pt-text-muted)" }}>
-                  {item.a}
-                </p>
-              </div>
-            ))}
-          </div>
         </Panel>
       </section>
 
       <section id="every-page" className="scroll-mt-6">
         <Panel
           title={`Every Single Page Explained (${ALL_PAGES.length} pages)`}
-          subtitle="What it does, why it's here, and the first thing to click — with direct links."
+          subtitle="What it does, when you'd open it, what to try first, and the occasional honest dev aside."
         >
           <div className="grid gap-3 lg:grid-cols-2">
             {ALL_PAGES.map((pg) => (
               <div key={pg.path} className="pt-subcard flex flex-col justify-between p-4">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[15px]">{pg.title}</span>
+                    <span className="text-[15px] font-semibold">{pg.title}</span>
                     <span
                       className="rounded px-2 py-0.5 font-mono text-[11px] font-semibold uppercase"
                       style={{
@@ -532,8 +673,16 @@ export function GuidePage() {
                   <p className="mt-1 text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
                     <strong>Try first:</strong> {pg.firstThingToTry}
                   </p>
+                  {pg.aside ? (
+                    <p
+                      className="mt-2 rounded border border-dashed px-2.5 py-1.5 text-[12px] italic"
+                      style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}
+                    >
+                      {pg.aside}
+                    </p>
+                  ) : null}
                 </div>
-                <div className="mt-3 pt-2 border-t" style={{ borderColor: "var(--pt-border)" }}>
+                <div className="mt-3 border-t pt-2" style={{ borderColor: "var(--pt-border)" }}>
                   <Link
                     to={pg.path}
                     className="inline-flex items-center gap-1.5 text-[13px] font-semibold hover:underline"
@@ -548,10 +697,76 @@ export function GuidePage() {
         </Panel>
       </section>
 
+      <section id="security-ai" className="scroll-mt-6">
+        <Panel
+          title="The Nerdy Stuff Made Simple: Security, AI & Benchmarks"
+          subtitle="Stuff recruiters & engineers usually ask about first — explained without sounding like a textbook."
+        >
+          <div className="grid gap-3 md:grid-cols-3 text-[13.5px]">
+            <div className="pt-subcard p-3.5">
+              <div className="font-bold" style={{ color: "var(--pt-ok)" }}>
+                Security That Isn't Fake
+              </div>
+              <ul className="mt-2 list-disc space-y-1 pl-4" style={{ color: "var(--pt-text-secondary)" }}>
+                <li>Passwords hashed with scrypt + random salt (never plain text).</li>
+                <li>Browser logins live in <code>HttpOnly</code> + <code>Secure</code> cookies — JS can't steal them.</li>
+                <li>Every mutation requires a matching <code>X-CSRF-Token</code> + allowed Origin.</li>
+                <li>SSE streams use cookies instead of leaking tokens inside URLs.</li>
+                <li>Every audit row is SHA-256 hash-chained &amp; exportable as NDJSON.</li>
+              </ul>
+            </div>
+            <div className="pt-subcard p-3.5">
+              <div className="font-bold" style={{ color: "var(--pt-accent)" }}>
+                PulseQL &amp; Honest AI
+              </div>
+              <ul className="mt-2 list-disc space-y-1 pl-4" style={{ color: "var(--pt-text-secondary)" }}>
+                <li>Closed allowlist DSL (depth ≤ 5, max 500 rows, parameterized SQL).</li>
+                <li>Sensitive tables (users, sessions, ground truth) are flat-out blocked.</li>
+                <li>AI proposals never run automatically — a human approves first.</li>
+                <li>No OpenAI key set? It honestly runs deterministic rules (no pretend AI).</li>
+                <li>Prompt-injection attempts can't escape the compiler allowlist.</li>
+              </ul>
+            </div>
+            <div className="pt-subcard p-3.5">
+              <div className="font-bold" style={{ color: "var(--pt-warn)" }}>
+                How PulseTrace Grades Itself
+              </div>
+              <ul className="mt-2 list-disc space-y-1 pl-4" style={{ color: "var(--pt-text-secondary)" }}>
+                <li>68 scenarios total: 47 actually executable (incl. 10 compound multi-faults).</li>
+                <li>Benchmark v3 splits parameter shifts vs completely withheld scenario families.</li>
+                <li>8-tier RCA ablation tests deleting CMDB edges, traces, or change signals.</li>
+                <li>Reports confusion matrices + 95% Wilson confidence intervals.</li>
+                <li>93 local tests + 4/4 GitHub Actions CI jobs (incl. real Postgres 16).</li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() => setSecretNoteOpen((v) => !v)}
+              className="cursor-pointer font-mono text-[12px] underline opacity-75 hover:opacity-100"
+              style={{ color: "var(--pt-text-muted)" }}
+            >
+              {secretNoteOpen
+                ? "hide the slightly embarrassing design note"
+                : "don't click this if you judge fonts"}
+            </button>
+            {secretNoteOpen ? (
+              <p className="mt-1.5 text-[13px] italic" style={{ color: "var(--pt-text-muted)" }}>
+                Wait — I spent way too long picking between modern tiny sans fonts and this slightly
+                old-school Georgia + IBM Plex Mono combo. Zero regrets. My eyes stopped hurting
+                immediately.
+              </p>
+            ) : null}
+          </div>
+        </Panel>
+      </section>
+
       <section id="glossary" className="scroll-mt-6">
         <Panel
           title="The No-Degree Jargon Translator"
-          subtitle="Big enterprise words turned into normal sentences."
+          subtitle="Big corporate words turned into plain English."
         >
           <div className="grid gap-3 md:grid-cols-2">
             {GLOSSARY.map((g) => (
@@ -568,95 +783,36 @@ export function GuidePage() {
         </Panel>
       </section>
 
-      <section id="honest-box" className="scroll-mt-6">
+      <section id="run-locally" className="scroll-mt-6">
         <Panel
-          title="Honest Talk: What's Real vs Fake vs Free-Tier?"
-          subtitle="No buzzword smoke-and-mirrors."
+          title="Want to run the full 13-service HTTP mesh on your own laptop?"
+          subtitle="Works cleanly on Windows with 8 GB RAM — no Docker required."
         >
-          <div className="grid gap-3 md:grid-cols-3 text-[13.5px]">
-            <div className="pt-subcard p-3.5">
-              <div className="font-bold" style={{ color: "var(--pt-ok)" }}>
-                100% Real
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-4" style={{ color: "var(--pt-text-secondary)" }}>
-                <li>React 19 + FastAPI + SQLAlchemy + Alembic migrations</li>
-                <li>Live Neon PostgreSQL 16 database</li>
-                <li>Live Upstash Redis rate limiter</li>
-                <li>HttpOnly + Secure cookie auth, CSRF check, 11-role RBAC</li>
-                <li>SHA-256 hash-chained audit log & PulseQL AST compiler</li>
-                <li>GitHub Actions CI running Postgres 16 & Docker builds</li>
-              </ul>
-            </div>
-            <div className="pt-subcard p-3.5">
-              <div className="font-bold" style={{ color: "var(--pt-warn)" }}>
-                Synthetic / Fake On Purpose
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-4" style={{ color: "var(--pt-text-secondary)" }}>
-                <li>Northstar Industrial Group (made-up company)</li>
-                <li>All customer names, orders, invoices & payments</li>
-                <li>All injected faults stay strictly inside the sandbox</li>
-                <li>Zero real credit cards or external customer APIs</li>
-              </ul>
-            </div>
-            <div className="pt-subcard p-3.5">
-              <div className="font-bold" style={{ color: "var(--pt-accent)" }}>
-                Why Free-Tier Works Differently
-              </div>
-              <p className="mt-2 leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
-                Running 13 separate Docker containers 24/7 costs money. So on Vercel's $0 Hobby
-                plan, clicking Start Simulation executes a bounded 8-order burst straight into real
-                Postgres (still honoring injected faults!). If you want the full 13-service HTTP
-                mesh, clone the GitHub repo and run it locally with one script.
-              </p>
-            </div>
-          </div>
-        </Panel>
-      </section>
-
-      <section id="dev-confessions" className="scroll-mt-6">
-        <Panel
-          title="3am Dev Confessions & Easter Eggs"
-          subtitle="Stuff that actually happened while building this."
-        >
-          <div className="space-y-2.5 text-[13.5px]">
-            <details className="pt-subcard p-3.5">
-              <summary className="cursor-pointer font-semibold">
-                Why is there a weird scrollbar note in the engineering history?
-              </summary>
-              <p className="mt-2" style={{ color: "var(--pt-text-muted)" }}>
-                A nested scrollbar literally sat on top of the Execute buttons in the Scenario
-                Catalogue and looked cursed. We hunted down every parent container until the whole
-                table sat cleanly in normal page scroll at 1920px, 1366px, and 1280px.
-              </p>
-            </details>
-            <details className="pt-subcard p-3.5">
-              <summary className="cursor-pointer font-semibold">
-                What bug did real PostgreSQL 16 catch that SQLite happily ignored?
-              </summary>
-              <p className="mt-2" style={{ color: "var(--pt-text-muted)" }}>
-                SQLite doesn't care how long a VARCHAR is. PostgreSQL 16 immediately threw a tantrum
-                because Alembic's default <code>version_num</code> column is 32 chars and one of our
-                migration names was 33 chars long. Classic. Widened it to 128 and CI turned green.
-              </p>
-            </details>
-            <details className="pt-subcard p-3.5">
-              <summary className="cursor-pointer font-semibold">
-                Why doesn't the AI box pretend to be ChatGPT when there's no API key?
-              </summary>
-              <p className="mt-2" style={{ color: "var(--pt-text-muted)" }}>
-                Because faking an LLM response is lame. When no key is configured, it loudly says{" "}
-                <code>deterministic_rule_mapper</code> and runs honest keyword-to-AST rules instead.
-              </p>
-            </details>
-            <details className="pt-subcard p-3.5">
-              <summary className="cursor-pointer font-semibold">
-                Wait — did you actually try clicking “by admin Aditya Tomar” 5 times?
-              </summary>
-              <p className="mt-2" style={{ color: "var(--pt-text-muted)" }}>
-                Scroll back up (or keep reading below) and give it a tap. <code>Ctrl+C</code>{" "}
-                coffee, 8 GB RAM, and refusing to pay for hosting built all of this.
-              </p>
-            </details>
+          <div className="space-y-2.5 text-[13.5px]" style={{ color: "var(--pt-text-secondary)" }}>
+            <p>
+              Because this hosted version stays free ($0/mo), it uses fast Postgres burst runs. If
+              you want to watch all 13 separate FastAPI processes actually talk to each other over
+              real localhost ports with W3C traces, clone the repo and run:
+            </p>
+            <pre
+              className="pt-scroll-x rounded border p-3.5 font-mono text-[12px] leading-relaxed"
+              style={{ backgroundColor: "var(--pt-surface-muted)", borderColor: "var(--pt-border)" }}
+            >
+{`git clone https://github.com/Prometheus-Blaze/PulseTrace.git
+cd PulseTrace
+python -m venv .venv
+.\\.venv\\Scripts\\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+.\\.venv\\Scripts\\python.exe scripts\\init_local.py
+$env:SIMULATOR_FAULT_INJECTION_ENABLED="true"
+$env:SIMULATOR_ENVIRONMENT_TAG="local-sandbox"
+.\\.venv\\Scripts\\python.exe scripts\\run_local_slice.py --group o2c`}
+            </pre>
+            <p className="text-[12.5px]" style={{ color: "var(--pt-text-muted)" }}>
+              In a second terminal: <code>cd frontend; npm install; npm run dev</code>{" "}
+              (or use <code>infra/docker/docker-compose.yml</code> if you have Docker). Even works
+              with the official OpenTelemetry SDK script in <code>scripts/independent_otel_app.py</code>.
+            </p>
           </div>
         </Panel>
       </section>
@@ -664,13 +820,14 @@ export function GuidePage() {
       <section id="about-creator" className="scroll-mt-6">
         <Panel
           title="About the Creator"
-          subtitle="Want to talk engineering, internships, collabs, or just roast my CSS?"
+          subtitle="Wanna talk software, internships, collabs, or roast my font taste? Hmu."
         >
           <div className="space-y-4 text-[14px] leading-relaxed" style={{ color: "var(--pt-text-secondary)" }}>
             <p>
-              Built by <strong>Aditya Tomar</strong> (Prometheus-Blaze) — student, builder, and
-              someone who got tired of toy CRUD portfolio apps and wanted to engineer a real
-              enterprise operations platform from scratch without paying a dime for hosting.
+              Made by <strong>Aditya Tomar</strong> (<code>Prometheus-Blaze</code>). I got tired of
+              cookie-cutter to-do list portfolio projects and wanted to build something that feels
+              like a real engineering platform — end-to-end, actually tested, honestly documented,
+              and deployed live for literally zero rupees a month.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <a
@@ -694,7 +851,7 @@ export function GuidePage() {
                 className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
                 style={{ color: "var(--pt-text)" }}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <Github size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
@@ -707,32 +864,13 @@ export function GuidePage() {
               </a>
 
               <a
-                href={CREATOR_LINKS.vercel}
-                target="_blank"
-                rel="noreferrer"
-                className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
-                style={{ color: "var(--pt-text)" }}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Globe size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
-                      Vercel
-                    </div>
-                    <div className="truncate font-mono text-[12.5px]">prometheus-blaze</div>
-                  </div>
-                </div>
-                <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
-              </a>
-
-              <a
                 href={CREATOR_LINKS.linkedin}
                 target="_blank"
                 rel="noreferrer"
                 className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
                 style={{ color: "var(--pt-text)" }}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <Linkedin size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
@@ -745,13 +883,32 @@ export function GuidePage() {
               </a>
 
               <a
+                href={CREATOR_LINKS.vercel}
+                target="_blank"
+                rel="noreferrer"
+                className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
+                style={{ color: "var(--pt-text)" }}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Globe size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
+                      Vercel
+                    </div>
+                    <div className="truncate font-mono text-[12.5px]">prometheus-blaze</div>
+                  </div>
+                </div>
+                <ExternalLink size={14} style={{ color: "var(--pt-text-muted)" }} aria-hidden="true" />
+              </a>
+
+              <a
                 href={CREATOR_LINKS.repo}
                 target="_blank"
                 rel="noreferrer"
                 className="pt-subcard flex items-center justify-between gap-2 p-3.5 font-medium transition-opacity hover:opacity-85"
                 style={{ color: "var(--pt-text)" }}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <Compass size={18} style={{ color: "var(--pt-accent)" }} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="text-[12px]" style={{ color: "var(--pt-text-muted)" }}>
@@ -771,10 +928,10 @@ export function GuidePage() {
         className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 pb-6 font-mono text-[12.5px]"
         style={{ borderColor: "var(--pt-border)", color: "var(--pt-text-muted)" }}
       >
-        <span>Built on coffee, 8 GB RAM, and refusing to pay a cloud bill.</span>
+        <span>Built on chai, 8 GB RAM, questionable sleep, and refusing to pay a cloud bill.</span>
         <button
           type="button"
-          onClick={() => setEggClicks((c) => c + 1)}
+          onClick={() => setBadgeTaps((c) => c + 1)}
           className="cursor-pointer font-semibold hover:underline"
           style={{ color: "var(--pt-accent)" }}
         >
