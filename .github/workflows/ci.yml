@@ -29,6 +29,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./data/ci_mig_check.db
         run: |
+          mkdir -p data
           alembic -c backend/alembic.ini upgrade head
           alembic -c backend/alembic.ini downgrade base
           alembic -c backend/alembic.ini upgrade head
