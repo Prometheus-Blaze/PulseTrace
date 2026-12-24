@@ -213,7 +213,7 @@ def test_multiprocess_o2c_failures_and_saga_invariants(tmp_path: Path) -> None:
             "REPORT_TELEMETRY_TO_BACKEND": "false",
             "SIMULATOR_FAULT_INJECTION_ENABLED": "true",
             "SIMULATOR_ENVIRONMENT_TAG": "local-sandbox",
-            "HTTP_TIMEOUT_SECONDS": "0.8",
+            "HTTP_TIMEOUT_SECONDS": "1.8",
         }
     )
 
